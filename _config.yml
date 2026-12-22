@@ -10,7 +10,7 @@ author:
 
 permalink: /blog/:year/:month/:day/:title/
 excerpt_separator: "<!--more-->"
-timezone: America/New_York
+timezone: UTC
 
 defaults:
   - scope:

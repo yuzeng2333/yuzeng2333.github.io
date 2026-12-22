@@ -1,173 +1,85 @@
-<!doctype html>
+---
+layout: default
+title: Home
+description: Yu Zeng's personal website — research, writing, projects, and books.
+---
 
-	<head>
-		<title>Yu Zeng</title>
-		<meta charset="utf-8">
-		<meta name="viewport"content="width=device-width,initial-scale=1">
-		<link rel="stylesheet"href="assets/css/main.css">
-		<link rel="stylesheet"href="assets/css/academicons.css">
-		<link rel="stylesheet"href="assets/css/label.css">
-		<meta name="google-site-verification" content="MQokU0bg8p567LYVTHLxjKeLQbCxHRp6FvPOqFvJJXA"/>
-		<script async defer src="https://buttons.github.io/buttons.js"></script>
-	</head>
+<section class="hero">
+  <div class="hero-copy">
+    <p class="eyebrow">Applied scientist · Researcher · Writer</p>
+    <h1>Hi, I’m Yu Zeng.</h1>
+    <p class="hero-lede">
+      I work on automated reasoning, formal methods, and the boundary between
+      hardware and software. This is where I share my research, projects, and
+      longer-form writing.
+    </p>
+    <div class="button-row">
+      <a class="button button-primary" href="{{ '/blog/' | relative_url }}">Read the blog</a>
+      <a class="button" href="{{ '/about/' | relative_url }}">About me</a>
+    </div>
+  </div>
+  <div class="portrait-wrap" aria-hidden="true">
+    <img class="portrait" src="{{ '/images/zeng-yu-01_0.jpg' | relative_url }}" alt="" />
+  </div>
+</section>
 
-	<body>
-		
-			<section id="header">
-				<header>
-					<span class="image avatar"><img src="./images/zeng-yu-01_0.jpg" alt="Yu Zeng's photo"></span>
-					<h1 id="logo"><a href="#">Yu Zeng</a></h1>
-					<p>yuzeng/AT/princeton\DoT\edu<br>
-					Engineering Quadrangle, 41 Olden Street, Princeton, NJ, 08540</p>
-				</header>
-				<nav id="nav">
-					<ul>
-						<li><a href="#one"class="active">About Me</a></li>
-						<li><a href="#two">Background</a></li>
-						<li><a href="#three">Publications</a></li>
-						<li><a href="#four">Teaching</a></li>
-					</ul>
-				</nav>
-				<footer>
-					<ul class="icons">
-						<li><a href="https://scholar.google.com/citations?hl=en&user=P0PYWRQAAAAJ"class="ai ai-google-scholar-square ai-3x"><span class="label"></span></a></li>	
-						<li><a href="https://www.linkedin.com/in/yu-zeng-47a548130/"class="icon fa-linkedin fa-2x"><span class="label">LinkedIn</span></a></li>
-					</ul>
-				</footer>
-			</section>
+<section class="section">
+  <div class="section-heading">
+    <p class="eyebrow">What I explore</p>
+    <h2>Ideas that become useful systems</h2>
+  </div>
+  <div class="card-grid">
+    <article class="card">
+      <span class="card-number">01</span>
+      <h3>Automated reasoning</h3>
+      <p>Methods and tools that help computers reason about complex systems.</p>
+    </article>
+    <article class="card">
+      <span class="card-number">02</span>
+      <h3>Formal methods</h3>
+      <p>Verification, synthesis, and practical ways to make systems more trustworthy.</p>
+    </article>
+    <article class="card">
+      <span class="card-number">03</span>
+      <h3>Hardware and software</h3>
+      <p>Architecture-level models, RTL, and the interfaces where abstractions meet reality.</p>
+    </article>
+  </div>
+</section>
 
-		
-			<div id="wrapper">
-					<div id="main">
-							<section id="one">
-								<div class="container">
-									<header class="major">
-									<!-- <h3>About Me</h3> -->
-									</header>
-									<p>
-                  Hi, I am Yu Zeng, a 5th-year PhD student in the ECE department at Princeton, advised by <a href="https://ece.princeton.edu/people/sharad-malik">Prof. Sharad Malik</a>. I also work closely with <a href=https://www.cs.princeton.edu/people/profile/aartig>Prof. Aarti Gupta</a>.
-                  My current resarch is about the automatic generation of ISA models for heterogeneous hardware (processors and accelerators) from their RTL designs, and automating software development with hardware models, especially with program synthesis approach. During my research, I mainly utilize SMT-based tools (Rosette, JasperGold, Z3) and data-flow analysis algorithms (with LLVM).</p>
+<section class="section writing-section">
+  <div class="section-heading split-heading">
+    <div>
+      <p class="eyebrow">Latest writing</p>
+      <h2>Notes, essays, and works in progress</h2>
+    </div>
+    <a class="text-link" href="{{ '/blog/' | relative_url }}">All posts <span aria-hidden="true">→</span></a>
+  </div>
 
-									Recent news: (<a href="./all-news.html">click here for full news history</a>)
-                                    <script src="recent-news.js"></script>
-									
-								</div>
-							</section>
+  {% if site.posts.size > 0 %}
+  <div class="post-list">
+    {% for post in site.posts limit:3 %}
+    <article class="post-row">
+      <time datetime="{{ post.date | date_to_xmlschema }}">{{ post.date | date: "%b %-d, %Y" }}</time>
+      <div>
+        <h3><a href="{{ post.url | relative_url }}">{{ post.title }}</a></h3>
+        <p>{{ post.excerpt | strip_html | truncate: 170 }}</p>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <p>The first essay is in progress. Check back soon.</p>
+  </div>
+  {% endif %}
+</section>
 
-						
-							<section id="two">
-								<div class="container">
-									<h3>Experience</h3>
-																	
-									<p>
-										<img src="./images/logos/princeton.jpeg" alt="Princeton University logo" width="8%" style="float:left;margin-right:1em">
-										<b>Research Assistant</b> - 2018-2023 <br>
-										<a href="https://ece.princeton.edu/">Electrical and Computer Engineering</a>, Princeton University
-									</p>
-
-									<p>
-										<img src="./images/logos/ucsb.png" alt="UCSB logo" width="8%" style="float:left;margin-right:1em">
-										<b>Visiting Scholar</b> - Summer 2022 <br>
-										<a href="https://fredfeng.github.io/" target="_blank">Prof. Yu Feng's Group</a>, UCSB CS Department 
-									</p>
-
-
-									<p>
-										<img src="./images/logos/umich.png" alt="Umich logo" width="8%" style="float:left;margin-right:1em">
-										<b>Research Assistant</b> - 2015-2018 <br>
-										<a href="https://micl.engin.umich.edu/" target="_blank">Michigan Integrated Circuits Lab</a>, University of Michigan, Ann Arbir 
-									</p>
-
-								<h3>Education</h3>
-									<p><img src="./images/logos/princeton.jpeg" alt="Princeton University logo" width="8%" style="float:left;margin-right:1em"><b>Ph.D., Electrical and Computer Engineering (2018-2023)</b> <br> Princeton University, Princeton<br>
-									Advisor: <a href="https://ece.princeton.edu/people/sharad-malik" target="_blank">Professor Sharad Malik</a><br>
-									</p>
-
-									<p><img src="./images/logos/umich.png" alt="Umich logo" width="8%" style="float:left;margin-right:1em"><b>M.S., Electrical and Computer Engineering (2015-2018)</b> <br> University of Michigan, Ann Arbir<br>Advisor: <a href="https://blaauw.engin.umich.edu/people/" target="_blank">Professor David Blaauw</a></p>
-
-									<p><img src="./images/logos/fudan.png" alt="fudan logo" width="8%" style="float:left;margin-right:1em"><b>B.Sc., Microelectronics (2011-2015)</b> <br> Fudan University, Shanghai<br></p>
-								</div>
-							</section>
-
-						
-							<section id="three">
-								<div class="container">
-									<h3>Publications <font size="5vw">&nbsp;&nbsp;[<a href="https://scholar.google.com/citations?hl=en&user=P0PYWRQAAAAJ">Scholar</a>]</font></h3>
-									<ol>
-										<li>
-											<font size="3vw"><a target="_blank">Automatic Generation of Cycle-Accurate Timing Models from RTL for Hardware Accelerators.</a> &nbsp;&nbsp;</font><br>
-											<font size="2vw"><font color="Maroon">Yu Zeng</font>, Aarti Gupta, and Sharad Malik</font><br>
-											<font size="2vw">2024 IEEE/ACM International Conference On Computer Aided Design (ICCAD '24)</font><br>
-											<font size="2vw">Special thanks to Ruijie Gao for discussing ideas, developing code, and assisting with experiments.</font>                      
-										</li>
-										<li>
-											<font size="3vw"><a href="https://ieeexplore.ieee.org/document/9774527" target="_blank">Automatic Generation of Architecture-level Models from RTL Designs for Processors and Accelerators.</a> &nbsp;&nbsp;</font><br>
-											<font size="2vw"><font color="Maroon">Yu Zeng</font>, Aarti Gupta, and Sharad Malik</font><br>
-											<font size="2vw">2022 Exhibition on Design, Automation and Test in Europe (DATE '22)</font>
-										</li>
-										<li>
-											<font size="3vw"><a href="https://ieeexplore.ieee.org/document/9643584" target="_blank">Architecture-Level Abstractions from RTL Designs for Processors and Accelerators Part I: Determining Architectural State Variables. </a>&nbsp;&nbsp;</font><br>
-											<font size="2vw"><font color="Maroon">Yu Zeng</font>, Bo-Yuan Huang, Hongce Zhang, Aarti Gupta and Sharad Malik</font><br>
-											<font size="2vw">2021 IEEE/ACM International Conference On Computer Aided Design (ICCAD '21)</font><br>
-										</li>
-										<li>
-											<font size="3vw"><a href="https://ieeexplore.ieee.org/document/8683351">Scalable Mutual Information Estimation Using Dependence Graphs &nbsp;&nbsp;</a></font><br>
-											<font size="2vw">Morteza Noshad, <font color="Maroon">Yu Zeng</font> and Alfred O. Hero</font><br>
-											<font size="2vw">2019 IEEE International Conference on Acoustics, Speech and Signal Processing (ICASSP '19) </font><br>
-										</li>
-										<li>
-											<font size="3vw"><a href="https://dl.acm.org/doi/10.1109/ISCA.2018.00017" target="_blank">GenAx: a Genome Sequencing Accelerator &nbsp;&nbsp;</a></font><br>
-											<font size="2vw">Daichi Fujiki, Aran Subramaniyan, Tianjun Zhang, <font color="Maroon">Yu Zeng</font>, Reetuparna Das, David Blaauw, and Satish Narayanasamy</font><br>
-											<font size="2vw">2018 45th Annual International Symposium on Computer Architecture (ISCA '18)</font>
-										</li>
-										<li>
-											<font size="3vw"><a href="https://ieeexplore.ieee.org/document/8008551" target="_blank">A 1.7nW PLL-assisted Current Injected 32KHz Crystal Oscillator for IoT &nbsp;&nbsp;</a></font><br>
-											<font size="2vw"><font color="Maroon">Yu Zeng</font>, Taekwang Jang, Qing Dong, Mehdi Saligane, Dennis Sylvester and David Blaauw</font><br>
-											<font size="2vw">2017 Symposium on VLSI Circuits (VLSI '17)</font>
-										</li>
-										<li>
-											<font size="3vw"><a href="https://www.jstage.jst.go.jp/article/elex/11/22/11_11.20140957/_pdf">A Database-Driven Ant Colony Algorithm for PLC Networking &nbsp;&nbsp;</a></font><br>
-											<font size="2vw"><font color="Maroon">Yu Zeng</font>, Xiaofang Zhou, Linshan Zhang, Nianrong Zhou, Greld E. Sobelman<br>
-											<font size="2vw">IEICE Electronics Express. 2014 Vol. 11 No. 22 </font>
-										</li>
-									</ol>
-								</div>
-							</section>
-
-							<section id="four">
-								<div class="container">
-									<h3>Teaching</h3>
-									<ul>
-                    <li>Fall '21: <a href="https://ece.princeton.edu/academics/courses/catalog"  target="_blank">ECE 206 - Contemporary Logic Design</a>, Princeton</li>
-										<li>Fall '19: <a href="https://ece.princeton.edu/academics/courses/catalog"  target="_blank">ECE 206 - Contemporary Logic Design</a>, Princeton</li>
-										<li>Spring '18: <a href="https://ece.engin.umich.edu/academics/course-information/course-descriptions/eecs-427/"  target="_blank">EECS 427 VLSI Design I</a>, University of Michigan - Ann Arbor</li>
-									</ul>
-								</div>
-							</section>
-						
-					</div>
-
-				
-					<section id="footer">
-						<div class="container">
-							<ul class="copyright">
-								
-								<li>Design: <a href="http://html5up.net">HTML5 UP</a></li>
-							</ul>
-						</div>
-					</section>
-
-			</div>
-			
-	<script src="assets/js/jquery.min.js"></script>
-	<script src="assets/js/jquery.scrollzer.min.js"></script>
-	<script src="assets/js/jquery.scrolly.min.js"></script>
-	<script src="assets/js/skel.min.js"></script>
-	<script src="assets/js/util.js"></script>
-	<!--[if lte IE 8]><script src="assets/js/ie/respond.min.js"></script><![endif]-->
-	<script src="assets/js/main.js"></script>
-
-	<script async src="https://www.googletagmanager.com/gtag/js?id=UA-80541256-2"></script>
-	<script>function gtag(){dataLayer.push(arguments)}window.dataLayer=window.dataLayer||[],gtag("js",new Date),gtag("config","UA-80541256-2")</script>
-
-</body>
+<section class="section callout">
+  <div>
+    <p class="eyebrow">Long-form work</p>
+    <h2>Books and evolving manuscripts</h2>
+    <p>The books section is ready for chapter-by-chapter publishing as projects develop.</p>
+  </div>
+  <a class="button" href="{{ '/books/' | relative_url }}">Explore books</a>
+</section>

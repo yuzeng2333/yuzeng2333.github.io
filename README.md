@@ -1,14 +1,35 @@
-After knowing that Princeton University is retiring its Static Web Hosting (SWH) system, I started searching for alternative platforms for hosting my personal website. I decided to use GitHub as it's free, gives me the flexibility I need, and others can reuse it more easily.
+# Yu Zeng's website
 
-New website address: https://mshahrad.github.io , Old website address: http://www.princeton.edu/~mshahrad
+Personal website, blog, and book workspace published at <https://yuzeng2333.github.io> with GitHub Pages and Jekyll.
 
-The base for my website is an open source template from HTML5 UP (https://html5up.net). So feel free to reuse my modified version or visit their website for other nice templates.
+## Write a blog post
 
+1. Create a file in `_posts` named `YYYY-MM-DD-short-title.md`.
+2. Start it with:
 
-## Some Performance Comparison 
+   ```yaml
+   ---
+   title: Your post title
+   category: Notes
+   description: One-sentence summary for search engines.
+   reading_time: 5
+   ---
+   ```
 
-After I moved my website from the university server to GitHub Pages, I did some performance profiling using the Pingdom tool (https://tools.pingdom.com). The figure below compares the average load time for the website (5 measurements each):
+3. Write the post in Markdown below the second `---`.
+4. Add `<!--more-->` after the introductory paragraph to control the homepage excerpt.
+5. Commit the file. GitHub Pages publishes it automatically.
 
-![Alt text](performance_comparison.png?raw=true "Title")
+## Start a book
 
-The website on GitHub Pages has considerably lower load time for places farther from Princeton. This should be due to its better CDN. 
+Create a directory under `books`, for example `books/my-book/`. Add an `index.md` landing page plus one Markdown file per chapter. Link the book from `books/index.html`.
+
+## Important files
+
+- `_config.yml`: site title, links, and publishing settings
+- `_layouts/`: shared page and post layouts
+- `_posts/`: blog posts
+- `assets/css/site.css`: visual design
+- `legacy-homepage.html`: archived previous homepage
+
+GitHub Pages builds the site whenever changes are pushed to the `master` branch.

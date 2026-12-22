@@ -1,0 +1,26 @@
+title: Yu Zeng
+description: Research, writing, projects, and books by Yu Zeng.
+url: "https://yuzeng2333.github.io"
+baseurl: ""
+author:
+  name: Yu Zeng
+  github: yuzeng2333
+  linkedin: yu-zeng-47a548130
+  scholar: P0PYWRQAAAAJ
+
+permalink: /blog/:year/:month/:day/:title/
+excerpt_separator: "<!--more-->"
+timezone: America/New_York
+
+defaults:
+  - scope:
+      path: ""
+      type: posts
+    values:
+      layout: post
+
+exclude:
+  - Gemfile
+  - Gemfile.lock
+  - README.md
+  - prep-recent-news.py

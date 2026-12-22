@@ -35,6 +35,9 @@ p { margin: 0 0 1rem; }
 .entry-head .when { color: var(--muted); font-size: 0.88rem; white-space: nowrap; }
 .entry-sub { color: var(--muted); font-size: 0.95rem; }
 .entry-note { font-size: 0.95rem; margin: 0.15rem 0 0; }
+.plain { list-style: none; margin: 0; padding: 0; }
+.plain li { margin: 0 0 0.45rem; }
+.dim { color: var(--muted); font-size: 0.95rem; }
 .pubs { margin: 0; padding-left: 1.2rem; }
 .pubs li { margin-bottom: 0.7rem; font-size: 0.95rem; }
 .pubs .venue { color: var(--muted); }

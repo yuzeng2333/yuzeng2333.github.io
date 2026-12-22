@@ -55,8 +55,8 @@ h3 { font-size: 25px; }
 .button-primary { border-color: var(--accent); color: var(--white); background: var(--accent); }
 .button-primary:hover { background: var(--accent-dark); }
 .portrait-wrap { position: relative; }
-.portrait-wrap::before { content: ""; position: absolute; inset: -28px 24px 28px -24px; z-index: -1; border: 1px solid var(--accent); border-radius: 48% 48% 12px 12px; opacity: 0.5; }
-.portrait { display: block; width: 100%; aspect-ratio: 0.78; object-fit: cover; object-position: center 25%; border-radius: 48% 48% 12px 12px; filter: saturate(0.75); box-shadow: var(--shadow); }
+.portrait-wrap::before { display: none; }
+.portrait { display: block; width: 100%; height: auto; border-radius: 0; filter: none; box-shadow: var(--shadow); }
 
 .section { padding: 100px 0; border-top: 1px solid var(--line); }
 .section-heading { max-width: 790px; margin-bottom: 55px; }
@@ -138,7 +138,6 @@ h3 { font-size: 25px; }
   .hero { min-height: auto; grid-template-columns: 1fr; padding: 70px 0 85px; }
   .hero-copy { order: 2; }
   .portrait-wrap { width: min(70vw, 300px); }
-  .portrait-wrap::before { inset: -14px 14px 14px -14px; }
   .section { padding: 75px 0; }
   .card-grid { grid-template-columns: 1fr; }
   .card { min-height: auto; }

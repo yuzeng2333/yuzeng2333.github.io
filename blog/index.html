@@ -1,0 +1,34 @@
+---
+layout: default
+title: Blog
+description: Essays and notes by Yu Zeng on automated reasoning, formal methods, hardware, software, and research.
+permalink: /blog/
+---
+
+<section class="page-hero narrow">
+  <p class="eyebrow">Blog</p>
+  <h1>Writing to make ideas precise.</h1>
+  <p class="hero-lede">Notes on research, engineering, tools, and the occasional idea that refuses to fit in a paper.</p>
+</section>
+
+<section class="section">
+  {% if site.posts.size > 0 %}
+  <div class="post-list full-list">
+    {% for post in site.posts %}
+    <article class="post-row">
+      <time datetime="{{ post.date | date_to_xmlschema }}">{{ post.date | date: "%b %-d, %Y" }}</time>
+      <div>
+        {% if post.category %}<p class="post-category">{{ post.category }}</p>{% endif %}
+        <h2><a href="{{ post.url | relative_url }}">{{ post.title }}</a></h2>
+        <p>{{ post.excerpt | strip_html | truncate: 220 }}</p>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <h2>The notebook is open.</h2>
+    <p>The first post is being prepared. New posts will appear here automatically.</p>
+  </div>
+  {% endif %}
+</section>

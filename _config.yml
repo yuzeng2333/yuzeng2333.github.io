@@ -1,5 +1,5 @@
 title: Yu Zeng
-description: Research, writing, projects, and books by Yu Zeng.
+description: Yu Zeng works on AI-assisted formal verification for chips.
 url: "https://yuzeng2333.github.io"
 baseurl: ""
 author:
@@ -20,6 +20,11 @@ defaults:
       layout: post
 
 exclude:
+  # Blog and books are not published for now; remove these four lines to bring them back.
+  - blog
+  - books
+  - feed.xml
+  - _drafts
   - Gemfile
   - Gemfile.lock
   - README.md

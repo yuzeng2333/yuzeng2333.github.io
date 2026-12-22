@@ -1,60 +1,77 @@
 ---
 layout: default
 title: Home
-description: Yu Zeng's personal website — research, writing, projects, and books.
+description: Yu Zeng works on AI-assisted formal verification for chips.
 ---
 
-<section class="hero">
-  <div class="hero-copy">
-    <p class="eyebrow">Applied scientist · Researcher</p>
-    <h1>Hi, I’m Yu Zeng.</h1>
-    <p class="hero-lede">
-      I work on AI-assisted formal checkin for chips, combing theorem proving and model checking. This is where I share my research, projects, and
-      longer-form writing.
+<section class="intro">
+  <div class="intro-text">
+    <h1>Yu Zeng</h1>
+    <p class="lede">
+      I work on AI-assisted formal verification for chips, combining theorem proving and model checking.
     </p>
-    <div class="button-row">
-      <a class="button button-primary" href="{{ '/blog/' | relative_url }}">Read the blog</a>
-      <a class="button" href="{{ '/about/' | relative_url }}">About me</a>
-    </div>
+    <p>
+      I am an Applied Scientist at Amazon (Annapurna Labs) in New York. Before that I worked on automated
+      reasoning at AWS and on CPU formal verification at Nvidia. I received my Ph.D. from Princeton University.
+    </p>
   </div>
-  <div class="portrait-wrap" aria-hidden="true">
-    <img class="portrait" src="{{ '/images/zeng-yu-01_0.jpg' | relative_url }}" alt="" />
-  </div>
+  <img src="{{ '/images/zeng-yu-01_0.jpg' | relative_url }}" alt="Yu Zeng" />
 </section>
 
-<section class="section writing-section">
-  <div class="section-heading split-heading">
-    <div>
-      <p class="eyebrow">Latest writing</p>
-      <h2>Notes, essays, and works in progress</h2>
-    </div>
-    <a class="text-link" href="{{ '/blog/' | relative_url }}">All posts <span aria-hidden="true">→</span></a>
-  </div>
+<h2>Education</h2>
+<ul class="entries">
+  <li>
+    <div class="entry-head"><span><strong>Princeton University</strong></span><span class="when">2018 – 2024</span></div>
+    <div class="entry-sub">Ph.D., Electrical and Computer Engineering</div>
+    <p class="entry-note">Advisors: Sharad Malik and Aarti Gupta. Research in formal verification and program synthesis.</p>
+  </li>
+  <li>
+    <div class="entry-head"><span><strong>University of Michigan, Ann Arbor</strong></span><span class="when">2015 – 2018</span></div>
+    <div class="entry-sub">M.S., Electrical and Computer Engineering</div>
+  </li>
+  <li>
+    <div class="entry-head"><span><strong>Fudan University</strong></span><span class="when">2011 – 2015</span></div>
+    <div class="entry-sub">B.S., Microelectronics</div>
+  </li>
+</ul>
 
-  {% if site.posts.size > 0 %}
-  <div class="post-list">
-    {% for post in site.posts limit:3 %}
-    <article class="post-row">
-      <time datetime="{{ post.date | date_to_xmlschema }}">{{ post.date | date: "%b %-d, %Y" }}</time>
-      <div>
-        <h3><a href="{{ post.url | relative_url }}">{{ post.title }}</a></h3>
-        <p>{{ post.excerpt | strip_html | truncate: 170 }}</p>
-      </div>
-    </article>
-    {% endfor %}
-  </div>
-  {% else %}
-  <div class="empty-state">
-    <p>The first essay is in progress. Check back soon.</p>
-  </div>
-  {% endif %}
-</section>
+<h2>Work experience</h2>
+<ul class="entries">
+  <li>
+    <div class="entry-head"><span><strong>Amazon, Annapurna Labs</strong> · New York</span><span class="when">Apr 2026 – present</span></div>
+    <div class="entry-sub">Applied Scientist</div>
+    <p class="entry-note">AI-assisted formal verification methods for chips, combining theorem proving and model checking.</p>
+  </li>
+  <li>
+    <div class="entry-head"><span><strong>AWS, Automated Reasoning Group</strong> · New York</span><span class="when">Feb 2025 – Apr 2026</span></div>
+    <div class="entry-sub">Applied Scientist</div>
+    <p class="entry-note">Guardrails for AI agents that manage cloud infrastructure; translating natural-language safety and security properties into SMT specifications.</p>
+  </li>
+  <li>
+    <div class="entry-head"><span><strong>Nvidia</strong> · Santa Clara</span><span class="when">Sep 2023 – Feb 2025</span></div>
+    <div class="entry-sub">Senior Hardware Formal Verification Engineer</div>
+    <p class="entry-note">Formal verification of CPU designs with model checking.</p>
+  </li>
+</ul>
 
-<section class="section callout">
-  <div>
-    <p class="eyebrow">Long-form work</p>
-    <h2>Books and evolving manuscripts</h2>
-    <p>The books section is ready for chapter-by-chapter publishing as projects develop.</p>
-  </div>
-  <a class="button" href="{{ '/books/' | relative_url }}">Explore books</a>
-</section>
+<h2>Papers</h2>
+<ul class="pubs">
+  <li>
+    Yu Zeng, Todd Swanson. <em>Compositional RTL Verification with Theorem Proving and Model Checking.</em>
+    <span class="venue">DVCon U.S. 2027, to appear.</span>
+    <a href="{{ '/papers/assertall-dvcon2027-draft.pdf' | relative_url }}">PDF (preprint)</a>
+  </li>
+  <li>
+    Y. Zeng, A. Gupta, S. Malik. <em>Automatic Generation of Cycle-Accurate Timing Models from RTL for Hardware Accelerators.</em>
+    <span class="venue">ICCAD 2024.</span>
+  </li>
+  <li>
+    Y. Zeng, A. Gupta, S. Malik. <em>Automatic Generation of Architecture-Level Models from RTL Designs for Processors and Accelerators.</em>
+    <span class="venue">DATE 2022.</span>
+  </li>
+  <li>
+    Y. Zeng, B. Huang, H. Zhang, A. Gupta, S. Malik. <em>Generating Architecture-Level Abstractions from RTL Designs for Processors and Accelerators. Part I: Determining Architectural State Variables.</em>
+    <span class="venue">ICCAD 2021.</span>
+  </li>
+</ul>
+<p>The full list is on <a href="https://scholar.google.com/citations?user={{ site.author.scholar }}">Google Scholar</a>.</p>

@@ -20,10 +20,8 @@ defaults:
       layout: post
 
 exclude:
-  # Blog and books are not published for now; remove these four lines to bring them back.
-  - blog
+  # Books and drafts are not published for now; remove these two lines to bring them back.
   - books
-  - feed.xml
   - _drafts
   - Gemfile
   - Gemfile.lock

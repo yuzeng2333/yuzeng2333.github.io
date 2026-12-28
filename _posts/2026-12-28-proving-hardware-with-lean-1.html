@@ -429,8 +429,43 @@ span.linenos.special { color: #000000; background-color: #ffffc0; padding-left: 
 <details class="fold"><summary>How to read a theorem, and the proof steps</summary><div class="foldbody"><ul>
 <li><code>theorem inv_push (…) : … := by …</code> has three parts. Everything in brackets before the last <code>:</code> are the things we may assume, each with a name: <code>h</code> says the invariant holds now, <code>hf</code> says the FIFO is not full. After the <code>:</code> is the claim: <code>FifoInv (push s x)</code>, the invariant holds after the push. After <code>:= by</code> come the proof steps.</li>
 <li>This is the same shape as the SVA <code>antecedent |=&gt; consequent</code>: the assumptions play the part of the left side, the claim the right side.</li>
-<li>You do not have to understand the proof steps yet. <code>simp</code> unfolds the definitions and tidies up; <code>omega</code> is an automatic solver for whole-number arithmetic, including <code>%</code> by a constant. Together they work out the pointer arithmetic for you. The important point: if the claim were false, Lean would refuse it.</li>
+<li>The proof steps: <code>simp</code> unfolds the definitions and tidies up; <code>omega</code> is an automatic solver for whole-number arithmetic, including <code>%</code> by a constant. Together they work out the pointer arithmetic for you. If the claim were false, Lean would refuse it. "A look inside one proof" below walks through <code>inv_push</code> step by step.</li>
 </ul></div></details>
+<p><strong>A look inside one proof.</strong> Here is how <code>inv_push</code> is proved. You watch a Lean proof the way you step through a waveform: after each step, the editor shows what is known and what is still to be shown. The facts we may use are above the <code>⊢</code>; the claim still to prove is below it.</p>
+<p>Before any step, the facts are the theorem's assumptions and the claim is the theorem itself:</p>
+<div class="hl"><pre><span></span><code>s  : Fifo
+x  : Nat
+h  : FifoInv s
+hf : full s = false
+⊢ FifoInv (push s x)
+</code></pre></div>
+
+<p><strong>Step 1: <code>simp [FifoInv, push, full, DEPTH] at *</code>.</strong> Unfold these definitions everywhere (<code>at *</code>: in the facts and in the claim) and tidy up. Now everything is plain arithmetic on the flops:</p>
+<div class="hl"><pre><span></span><code>h  : s.count ≤ 4 ∧ s.rd &lt; 4 ∧ s.wr = (s.rd + s.count) % 4
+hf : ¬s.count = 4
+⊢ s.count ≤ 3 ∧ s.rd &lt; 4 ∧ (s.wr + 1) % 4 = (s.rd + (s.count + 1)) % 4
+</code></pre></div>
+
+<p>Read the claim against <code>push</code>: the new count, <code>count + 1</code>, must be at most 4 (<code>simp</code> rewrote this as <code>count ≤ 3</code>); <code>rd</code> does not change; and the new write pointer, <code>(wr + 1) % 4</code>, must still sit <code>count + 1</code> places after <code>rd</code>.</p>
+<p><strong>Step 2: <code>omega</code>.</strong> An automatic solver for whole-number arithmetic with <code>+</code>, <code>≤</code> and <code>%</code> by a constant. It shows that the claim follows from the facts for <strong>every</strong> value of <code>count</code>, <code>rd</code> and <code>wr</code>, not by trying values but by reasoning about all of them at once, and the goal is closed. In words: <code>count ≤ 4</code> and <code>count ≠ 4</code> give <code>count ≤ 3</code>; adding 1 to both sides of <code>wr = (rd + count) % 4</code> keeps them equal modulo 4.</p>
+<p><strong>When a proof fails.</strong> Delete the assumption <code>hf</code> ("not full") and compile again. Lean refuses the theorem:</p>
+<div class="hl"><pre><span></span><code>error: omega could not prove the goal:
+a possible counterexample may satisfy the constraints
+  ...
+</code></pre></div>
+
+<p><code>omega</code> has found values where the facts hold but the claim does not. In plain terms it is a full FIFO, for example <code>count = 4</code>, <code>rd = 0</code>, <code>wr = 0</code>: the invariant holds, but a push makes <code>count = 5</code>. It is the same thing a model checker gives you, a counterexample, and it points straight at the missing condition: you may only push when the FIFO is not full.</p>
+<details class="fold"><summary>The full error message</summary><div class="foldbody"><div class="hl"><pre><span></span><code>error: omega could not prove the goal:
+a possible counterexample may satisfy the constraints
+  a ≥ 0
+  0 ≤ a ≤ 3
+  4 ≤ a + 4*b ≤ 7
+where
+ a := ↑s.wr
+ b := ↑(s.rd + s.count) / 4
+</code></pre></div>
+
+<p><code>omega</code> writes its counterexample in its own variables: <code>a</code> is <code>wr</code>, and <code>b</code> says <code>rd + count</code> has reached 4 or more, i.e. the pointers have wrapped around a full buffer. The values <code>count = 4</code>, <code>rd = 0</code>, <code>wr = 0</code> fit these constraints.</p></div></details>
 <h2>6. Proving that every clock of the RTL matches the scoreboard</h2>
 <p><strong>Why we need this.</strong> Section 4 said what we want: on each clock, the RTL model and the scoreboard do the same thing. Section 5 ruled out the flop values where that fails. Now we prove it holds for every other value, in three theorems, each assuming the invariant:</p>
 <ol>
@@ -926,8 +961,43 @@ span.linenos.special { color: #000000; background-color: #ffffc0; padding-left: 
 <details class="fold"><summary>定理怎么读，以及证明步骤</summary><div class="foldbody"><ul>
 <li><code>theorem inv_push (…) : … := by …</code> 有三个部分。最后一个 <code>:</code> 之前括号里的东西，都是我们可以假设的条件，每个都有名字：<code>h</code> 表示不变式现在成立，<code>hf</code> 表示 FIFO 不满。<code>:</code> 后面是要证明的断言：<code>FifoInv (push s x)</code>，即 push 之后不变式成立。<code>:= by</code> 后面是证明步骤。</li>
 <li>这和 SVA 的 <code>antecedent |=&gt; consequent</code> 是同一个结构：假设条件相当于左边，断言相当于右边。</li>
-<li>现在还不用看懂证明步骤。<code>simp</code> 展开定义并做化简；<code>omega</code> 是一个自动求解整数算术的工具，包括对常数取 <code>%</code>。两者合起来帮你搞定指针运算。要点是：如果断言是错的，Lean 会拒绝它。</li>
+<li>证明步骤：<code>simp</code> 展开定义并做化简；<code>omega</code> 是一个自动求解整数算术的工具，包括对常数取 <code>%</code>。两者合起来帮你搞定指针运算。如果断言是错的，Lean 会拒绝它。下面的「看一个证明的内部」会一步一步走一遍 <code>inv_push</code>。</li>
 </ul></div></details>
+<p><strong>看一个证明的内部。</strong> 下面看看 <code>inv_push</code> 是怎么证明的。看 Lean 证明，就像在波形里一步一步往前走：每走一步，编辑器都会显示已经知道什么、还剩什么要证。<code>⊢</code> 上面是可以用的事实，下面是还没证完的结论。</p>
+<p>还没开始时，事实就是定理的假设，结论就是定理本身：</p>
+<div class="hl"><pre><span></span><code>s  : Fifo
+x  : Nat
+h  : FifoInv s
+hf : full s = false
+⊢ FifoInv (push s x)
+</code></pre></div>
+
+<p><strong>第 1 步：<code>simp [FifoInv, push, full, DEPTH] at *</code>。</strong> 把这些定义在所有地方展开（<code>at *</code>：事实和结论里都展开），再整理一下。现在一切都变成了关于寄存器的普通算术：</p>
+<div class="hl"><pre><span></span><code>h  : s.count ≤ 4 ∧ s.rd &lt; 4 ∧ s.wr = (s.rd + s.count) % 4
+hf : ¬s.count = 4
+⊢ s.count ≤ 3 ∧ s.rd &lt; 4 ∧ (s.wr + 1) % 4 = (s.rd + (s.count + 1)) % 4
+</code></pre></div>
+
+<p>对照 <code>push</code> 来读这个结论：新的计数 <code>count + 1</code> 不能超过 4（<code>simp</code> 把它改写成了 <code>count ≤ 3</code>）；<code>rd</code> 不变；新的写指针 <code>(wr + 1) % 4</code> 仍然要在 <code>rd</code> 后面 <code>count + 1</code> 个位置。</p>
+<p><strong>第 2 步：<code>omega</code>。</strong> 一个自动求解器，专门处理带 <code>+</code>、<code>≤</code> 和对常数取 <code>%</code> 的整数算术。它证明结论对 <code>count</code>、<code>rd</code>、<code>wr</code> 的<strong>每一个</strong>取值都能从事实推出来，不是去试具体的值，而是一次性对所有取值做推理，于是这个目标就证完了。用话来说：由 <code>count ≤ 4</code> 和 <code>count ≠ 4</code> 得到 <code>count ≤ 3</code>；<code>wr = (rd + count) % 4</code> 两边同时加 1，模 4 之后仍然相等。</p>
+<p><strong>证明失败时。</strong> 把假设 <code>hf</code>（“没满”）删掉，再编译一次。Lean 会拒绝这个定理：</p>
+<div class="hl"><pre><span></span><code>error: omega could not prove the goal:
+a possible counterexample may satisfy the constraints
+  ...
+</code></pre></div>
+
+<p><code>omega</code> 找到了一组取值，事实都成立但结论不成立。说白了就是一个满的 FIFO，比如 <code>count = 4</code>、<code>rd = 0</code>、<code>wr = 0</code>：不变式成立，但再 push 一次 <code>count</code> 就变成 5 了。这和 model checker 给你的东西一样，是一个反例（counterexample），而且直接指向缺的那个条件：只能在 FIFO 没满时 push。</p>
+<details class="fold"><summary>完整的错误信息</summary><div class="foldbody"><div class="hl"><pre><span></span><code>error: omega could not prove the goal:
+a possible counterexample may satisfy the constraints
+  a ≥ 0
+  0 ≤ a ≤ 3
+  4 ≤ a + 4*b ≤ 7
+where
+ a := ↑s.wr
+ b := ↑(s.rd + s.count) / 4
+</code></pre></div>
+
+<p><code>omega</code> 用它自己的变量写反例：<code>a</code> 就是 <code>wr</code>，<code>b</code> 表示 <code>rd + count</code> 已经达到 4 或更多，也就是指针在一个满的缓冲区上绕了一圈。<code>count = 4</code>、<code>rd = 0</code>、<code>wr = 0</code> 满足这些约束。</p></div></details>
 <h2>6. 证明 RTL 的每个时钟都和记分板一致</h2>
 <p><strong>为什么需要这一步。</strong> 第 4 节说了我们想要什么：每个时钟，RTL 模型和记分板做同一件事。第 5 节排除了不成立的那些寄存器值。现在我们证明，对其他所有值它都成立。一共三个定理，每个都假设不变式成立：</p>
 <ol>

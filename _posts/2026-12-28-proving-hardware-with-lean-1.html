@@ -40,6 +40,14 @@ excerpt: "A first proof for hardware engineers: a 4-entry FIFO, its scoreboard, 
 .tutorial table { border-collapse: collapse; margin: 0 0 1.1rem; font-size: .95rem; width: 100%; }
 .tutorial th, .tutorial td { border: 1px solid var(--line); padding: .4rem .6rem; text-align: left; vertical-align: top; }
 .tutorial th { font-weight: 650; }
+.tutorial:lang(zh) { font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
+  "Noto Sans CJK SC", "Source Han Sans SC", sans-serif; }
+.lang-switch { display: flex; justify-content: flex-end; gap: 0; margin: -0.5rem 0 1.2rem; }
+.lang-switch button { font: 600 .85rem -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+  padding: .3rem .8rem; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; }
+.lang-switch button:first-child { border-radius: 6px 0 0 6px; }
+.lang-switch button:last-child { border-radius: 0 6px 6px 0; border-left: 0; }
+.lang-switch button[aria-pressed="true"] { color: var(--text); background: var(--line); }
 pre { line-height: 125%; }
 td.linenos .normal { color: #666666; background-color: transparent; padding-left: 5px; padding-right: 5px; }
 span.linenos { color: #666666; background-color: transparent; padding-left: 5px; padding-right: 5px; }
@@ -116,7 +124,8 @@ span.linenos.special { color: #000000; background-color: #ffffc0; padding-left: 
 .tutorial .hl .vm { color: #BB60D5 } /* Name.Variable.Magic */
 .tutorial .hl .il { color: #40A070 } /* Literal.Number.Integer.Long */
 </style>
-<div class="tutorial">
+<div class="lang-switch" role="group" aria-label="Language"><button type="button" data-lang="en" aria-pressed="true">English</button><button type="button" data-lang="zh" aria-pressed="false">中文</button></div>
+<div class="tutorial" id="lang-en" lang="en">
 <p><em>For hardware engineers who know Verilog, C or Python. No formal-methods background needed.</em></p>
 <ul>
 <li><strong>The design:</strong> a 4-entry FIFO, the usual circular buffer.</li>
@@ -613,4 +622,525 @@ span.linenos.special { color: #000000; background-color: #ffffc0; padding-left: 
 <h2>Next chapter</h2>
 <p>Chapter 2 connects two of these FIFOs back to back and proves the pair behaves like one FIFO of depth 8, <strong>compositionally</strong>: we do not re-prove anything about the FIFOs. We reuse this chapter's theorems for each one, and prove only that their two scoreboards, joined by the transfer between them, act like one bigger scoreboard. Along the way we meet the contract at the boundary between two blocks, a step the scoreboard does not see (a stuttering step), and why the claim holds in one direction only.</p>
 </div>
+<div class="tutorial" id="lang-zh" lang="zh-CN" hidden>
+<p><em>写给会 Verilog、C 或 Python 的硬件工程师。不需要形式化方法的背景。</em></p>
+<ul>
+<li><strong>设计：</strong> 一个 4 项的 FIFO，就是常见的环形缓冲区。</li>
+<li><strong>参考：</strong> 和你在 testbench 里写的一样，一个队列做的记分板（scoreboard）。</li>
+<li><strong>目标：</strong> 证明这个 FIFO 在<strong>所有</strong>输入序列上都和记分板一致，而不只是一千条随机序列。用的工具是 Lean，一种也能检查证明的编程语言。</li>
+<li><strong>怎么读：</strong> 每一节都从你在 DV 里已经在做的事情讲起，Lean 代码和 SystemVerilog 并排放在一起。</li>
+<li><strong>代码：</strong> <a href="/assets/tutorials/lean-hw/Fifo.lean"><code>Fifo.lean</code></a>（大约 180 行，纯 Lean 4）。可以粘贴到 <a href="https://live.lean-lang.org">https://live.lean-lang.org</a> 运行，也可以运行 <code>lean Fifo.lean</code>。</li>
+</ul>
+<hr />
+<h2>1. 你已经熟悉的设计</h2>
+<p><strong>为什么从这里开始。</strong> 为了讲清楚证明是怎么回事，我们用一个最基础的设计：FIFO。每个硬件工程师都写过、也测过。</p>
+<p>下面是一个 4 项的 FIFO，常见的环形缓冲区：</p>
+<div class="hl"><pre><span></span><code><span class="k">module</span><span class="w"> </span><span class="n">fifo4</span><span class="w"> </span><span class="p">(</span>
+<span class="w">  </span><span class="k">input</span><span class="w">  </span><span class="kt">logic</span><span class="w">       </span><span class="n">clk</span><span class="p">,</span><span class="w"> </span><span class="n">rst_n</span><span class="p">,</span>
+<span class="w">  </span><span class="k">input</span><span class="w">  </span><span class="kt">logic</span><span class="w">       </span><span class="n">push</span><span class="p">,</span><span class="w"> </span><span class="n">pop</span><span class="p">,</span>
+<span class="w">  </span><span class="k">input</span><span class="w">  </span><span class="kt">logic</span><span class="w"> </span><span class="p">[</span><span class="mh">7</span><span class="o">:</span><span class="mh">0</span><span class="p">]</span><span class="w"> </span><span class="n">din</span><span class="p">,</span>
+<span class="w">  </span><span class="k">output</span><span class="w"> </span><span class="kt">logic</span><span class="w"> </span><span class="p">[</span><span class="mh">7</span><span class="o">:</span><span class="mh">0</span><span class="p">]</span><span class="w"> </span><span class="n">dout</span><span class="p">,</span>
+<span class="w">  </span><span class="k">output</span><span class="w"> </span><span class="kt">logic</span><span class="w">       </span><span class="n">full</span><span class="p">,</span><span class="w"> </span><span class="n">empty</span>
+<span class="p">);</span>
+<span class="w">  </span><span class="kt">logic</span><span class="w"> </span><span class="p">[</span><span class="mh">7</span><span class="o">:</span><span class="mh">0</span><span class="p">]</span><span class="w"> </span><span class="n">mem</span><span class="w"> </span><span class="p">[</span><span class="mh">4</span><span class="p">];</span>
+<span class="w">  </span><span class="kt">logic</span><span class="w"> </span><span class="p">[</span><span class="mh">1</span><span class="o">:</span><span class="mh">0</span><span class="p">]</span><span class="w"> </span><span class="n">rd</span><span class="p">,</span><span class="w"> </span><span class="n">wr</span><span class="p">;</span>
+<span class="w">  </span><span class="kt">logic</span><span class="w"> </span><span class="p">[</span><span class="mh">2</span><span class="o">:</span><span class="mh">0</span><span class="p">]</span><span class="w"> </span><span class="n">count</span><span class="p">;</span>
+
+<span class="w">  </span><span class="k">assign</span><span class="w"> </span><span class="n">full</span><span class="w">  </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">count</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mh">4</span><span class="p">);</span>
+<span class="w">  </span><span class="k">assign</span><span class="w"> </span><span class="n">empty</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">count</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mh">0</span><span class="p">);</span>
+<span class="w">  </span><span class="k">assign</span><span class="w"> </span><span class="n">dout</span><span class="w">  </span><span class="o">=</span><span class="w"> </span><span class="n">mem</span><span class="p">[</span><span class="n">rd</span><span class="p">];</span>
+
+<span class="w">  </span><span class="k">always_ff</span><span class="w"> </span><span class="p">@(</span><span class="k">posedge</span><span class="w"> </span><span class="n">clk</span><span class="w"> </span><span class="k">or</span><span class="w"> </span><span class="k">negedge</span><span class="w"> </span><span class="n">rst_n</span><span class="p">)</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="o">!</span><span class="n">rst_n</span><span class="p">)</span><span class="w"> </span><span class="k">begin</span>
+<span class="w">      </span><span class="n">rd</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="mh">0</span><span class="p">;</span><span class="w"> </span><span class="n">wr</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="mh">0</span><span class="p">;</span><span class="w"> </span><span class="n">count</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="mh">0</span><span class="p">;</span>
+<span class="w">    </span><span class="k">end</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">push</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="o">!</span><span class="n">full</span><span class="p">)</span><span class="w"> </span><span class="k">begin</span>
+<span class="w">      </span><span class="n">mem</span><span class="p">[</span><span class="n">wr</span><span class="p">]</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="n">din</span><span class="p">;</span><span class="w">  </span><span class="n">wr</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="n">wr</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mh">1</span><span class="p">;</span><span class="w">  </span><span class="n">count</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="n">count</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mh">1</span><span class="p">;</span>
+<span class="w">    </span><span class="k">end</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">pop</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="o">!</span><span class="n">empty</span><span class="p">)</span><span class="w"> </span><span class="k">begin</span>
+<span class="w">      </span><span class="n">rd</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="n">rd</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mh">1</span><span class="p">;</span><span class="w">    </span><span class="n">count</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="n">count</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mh">1</span><span class="p">;</span>
+<span class="w">    </span><span class="k">end</span>
+<span class="k">endmodule</span>
+</code></pre></div>
+
+<p>为了让第一章简短一些，这个 FIFO 每个时钟只做一件事：push、pop，或者什么都不做。同一个时钟里既 push 又 pop 的情况留到后面的章节。</p>
+<h2>2. 规格就是你的记分板</h2>
+<p><strong>为什么需要这一步。</strong> 要证明一个设计「正确」，先得说清楚什么叫正确。这需要一个足够简单、一眼就能看出对的参考。</p>
+<p><strong>你已经熟悉的。</strong> 在 SystemVerilog testbench 里，FIFO 的记分板通常就是一个队列：</p>
+<div class="hl"><pre><span></span><code><span class="kt">int</span><span class="w"> </span><span class="n">q</span><span class="p">[$];</span>
+<span class="c1">// on an accepted push:  q.push_back(din);</span>
+<span class="c1">// on an accepted pop:   expected = q.pop_front();  compare with dout</span>
+</code></pre></div>
+
+<p>这个队列没有指针，也没有回绕。它只是按顺序记住这些数据。这正是它适合做参考的原因：它简单到不可能写错。</p>
+<p><strong>新的想法。</strong> 在形式验证里，这个参考叫做<strong>规格（specification）</strong>。它和你的记分板是同一个东西，只是写成了证明工具能读懂的形式。</p>
+<p><strong>在 Lean 中。</strong> 下面就是这个记分板。左边是 Lean，右边是同样的东西用 SystemVerilog 写，就像你写参考模型那样，逐行对应。</p>
+<div class="pair"><div class="col"><div class="lang">Lean</div><div class="hl"><pre><span></span><code><span class="kn">def</span><span class="w"> </span><span class="n">DEPTH</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Nat</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="mi">4</span>
+
+<span class="kn">abbrev</span><span class="w"> </span><span class="n">Spec</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="n">List</span><span class="w"> </span><span class="n">Nat</span><span class="w">        </span><span class="c1">-- list of words, oldest first</span>
+
+<span class="c1">-- push: refused (none) when full</span>
+<span class="kn">def</span><span class="w"> </span><span class="n">specPush</span><span class="w"> </span><span class="o">(</span><span class="n">q</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Spec</span><span class="o">)</span><span class="w"> </span><span class="o">(</span><span class="n">x</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Nat</span><span class="o">)</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Option</span><span class="w"> </span><span class="n">Spec</span><span class="w"> </span><span class="o">:=</span>
+<span class="w">  </span><span class="k">if</span><span class="w"> </span><span class="n">q</span><span class="bp">.</span><span class="n">length</span><span class="w"> </span><span class="bp">&lt;</span><span class="w"> </span><span class="n">DEPTH</span><span class="w"> </span><span class="k">then</span><span class="w"> </span><span class="n">some</span><span class="w"> </span><span class="o">(</span><span class="n">q</span><span class="w"> </span><span class="bp">++</span><span class="w"> </span><span class="o">[</span><span class="n">x</span><span class="o">])</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="n">none</span>
+
+
+<span class="c1">-- pop: refused when empty, else front word + rest</span>
+<span class="kn">def</span><span class="w"> </span><span class="n">specPop</span><span class="w"> </span><span class="o">(</span><span class="n">q</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Spec</span><span class="o">)</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Option</span><span class="w"> </span><span class="o">(</span><span class="n">Nat</span><span class="w"> </span><span class="bp">×</span><span class="w"> </span><span class="n">Spec</span><span class="o">)</span><span class="w"> </span><span class="o">:=</span>
+<span class="w">  </span><span class="k">match</span><span class="w"> </span><span class="n">q</span><span class="w"> </span><span class="k">with</span>
+<span class="w">  </span><span class="bp">|</span><span class="w"> </span><span class="o">[]</span><span class="w">     </span><span class="bp">=&gt;</span><span class="w"> </span><span class="n">none</span>
+<span class="w">  </span><span class="bp">|</span><span class="w"> </span><span class="n">h</span><span class="w"> </span><span class="bp">::</span><span class="w"> </span><span class="n">t</span><span class="w"> </span><span class="bp">=&gt;</span><span class="w"> </span><span class="n">some</span><span class="w"> </span><span class="o">(</span><span class="n">h</span><span class="o">,</span><span class="w"> </span><span class="n">t</span><span class="o">)</span>
+</code></pre></div></div><div class="col"><div class="lang">SystemVerilog</div><div class="hl"><pre><span></span><code><span class="k">localparam</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">DEPTH</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">4</span><span class="p">;</span>
+
+<span class="k">typedef</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">Spec</span><span class="w"> </span><span class="p">[$];</span><span class="w">          </span><span class="c1">// queue of words, oldest first</span>
+
+<span class="c1">// push: refused (valid = 0) when full</span>
+<span class="k">function</span><span class="w"> </span><span class="k">automatic</span><span class="w"> </span><span class="n">Opt_Spec</span><span class="w"> </span><span class="n">spec_push</span><span class="w"> </span><span class="p">(</span><span class="n">Spec</span><span class="w"> </span><span class="n">q</span><span class="p">,</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">x</span><span class="p">);</span>
+<span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="p">(</span><span class="n">q</span><span class="p">.</span><span class="n">size</span><span class="p">()</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">DEPTH</span><span class="p">)</span><span class="w"> </span><span class="o">?</span><span class="w"> </span><span class="p">&#39;{</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="n">q</span><span class="p">,</span><span class="w"> </span><span class="n">x</span><span class="p">}}</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="p">&#39;{</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="p">{}};</span>
+<span class="k">endfunction</span>
+
+<span class="c1">// pop: refused when empty, else front word + rest</span>
+<span class="k">function</span><span class="w"> </span><span class="k">automatic</span><span class="w"> </span><span class="n">Opt_Word_Spec</span><span class="w"> </span><span class="n">spec_pop</span><span class="w"> </span><span class="p">(</span><span class="n">Spec</span><span class="w"> </span><span class="n">q</span><span class="p">);</span>
+<span class="w">  </span><span class="k">case</span><span class="w"> </span><span class="p">(</span><span class="n">q</span><span class="p">.</span><span class="n">size</span><span class="p">())</span>
+<span class="w">    </span><span class="mi">0</span><span class="o">:</span><span class="w">       </span><span class="k">return</span><span class="w"> </span><span class="p">&#39;{</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="p">{}};</span>
+<span class="w">    </span><span class="k">default</span><span class="o">:</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="p">&#39;{</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">q</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span><span class="w"> </span><span class="n">q</span><span class="p">[</span><span class="mi">1</span><span class="o">:</span><span class="p">$]};</span>
+<span class="w">  </span><span class="k">endcase</span>
+<span class="k">endfunction</span>
+</code></pre></div></div></div>
+<p>（<code>Opt_Spec</code> 和 <code>Opt_Word_Spec</code> 是前面带一个 valid 位的 struct：<code>'{1, ...}</code> 表示「这是结果」，<code>'{0, ...}</code> 表示「被拒绝」。）</p>
+<details class="fold"><summary>逐行解释：每一行 Lean 是什么意思</summary><div class="foldbody"><p><strong><code>def DEPTH : Nat := 4</code>。</strong> <code>def</code> 定义一个名字，这里是一个常量，类似 <code>localparam</code>。类型写在冒号后面，和 Verilog、C 正好相反：<code>DEPTH : Nat</code> 读作「DEPTH 是一个 <code>Nat</code>」。<code>Nat</code> 是自然数 0、1、2、… 的类型。它没有位宽，永远不会溢出。值写在 <code>:=</code> 后面。</p>
+<p><strong><code>abbrev Spec := List Nat</code>。</strong> <code>abbrev</code> 给已有的类型起一个新名字，类似 <code>typedef</code>。<code>List Nat</code> 是一个自然数列表，类似 SV 的队列 <code>int q[$]</code> 或 Python 的 <code>list[int]</code>。数据我们也用自然数表示，因为数据位宽对我们要证明的东西没有影响。<code>--</code> 开始一行注释，类似 <code>//</code>。</p>
+<p><strong><code>def specPush (q : Spec) (x : Nat) : Option Spec :=</code>。</strong> 一个有两个输入的函数，每个输入写成 <code>(name : type)</code> 的形式。<strong>最后一个</strong>冒号后面的类型 <code>Option Spec</code> 是返回值的类型。用 Python 写就是：<code>def spec_push(q: list[int], x: int) -&gt; Optional[list[int]]:</code>。</p>
+<ul>
+<li><code>Option Spec</code> 的意思是「可能有一个队列」。结果要么是 <code>some q2</code>（这是新队列），要么是 <code>none</code>（被拒绝）。它的作用相当于 <code>Opt_Spec</code> 里的 valid 位。</li>
+<li>没有 <code>return</code>：函数的值就是 <code>:=</code> 后面那个表达式。Lean 函数从不修改输入，它们只是算出一个新值，就像组合逻辑。</li>
+<li><code>if … then … else …</code> 会产生一个值，类似 <code>cond ? a : b</code>，所以 <code>else</code> 不能省。</li>
+<li><code>q.length</code> 就是 <code>q.size()</code>。<code>q ++ [x]</code> 就是 <code>{q, x}</code>：一个新列表，<code>q</code> 后面接上 <code>x</code>；<code>q</code> 本身不变。</li>
+<li>函数调用用空格，不用括号：两个输入的函数 <code>f</code> 写成 <code>f a b</code>，而不是 <code>f(a, b)</code>。</li>
+</ul>
+<p><strong><code>def specPop (q : Spec) : Option (Nat × Spec) :=</code>。</strong> 一个输入；结果是「可能有一个二元组」。<code>Nat × Spec</code> 是一个数据和一个队列组成的二元组，类似有两个字段的 struct，或者 Python 的 tuple <code>(int, list[int])</code>。</p>
+<ul>
+<li><code>match q with</code> 类似 <code>case (q)</code>，但它是按列表的<strong>形状</strong>来选分支。每一行 <code>|</code> 是一个分支：<code>=&gt;</code> 左边是形状，右边是结果。</li>
+<li><code>| [] =&gt; none</code>：空列表 <code>[]</code>，所以 pop 被拒绝。</li>
+<li><code>| h :: t =&gt; some (h, t)</code>：有第一个元素的列表。这里把第一个数据叫做 <code>h</code>，剩下的叫做 <code>t</code>，相当于 <code>q[0]</code> 和 <code>q[1:$]</code>。名字是我们自己起的，起什么都行。结果是一个二元组：<code>dout</code> 上的数据，和剩下的队列。</li>
+</ul></div></details>
+<h2>3. 把设计写成函数</h2>
+<p><strong>为什么需要这一步。</strong> Lean 读不懂 Verilog。要对设计做推理，我们得把它写成 Lean 函数：输入是当前的寄存器（flops），输出是时钟沿之后的寄存器。</p>
+<p><strong>你已经熟悉的。</strong> 这个 FIFO 的寄存器是 <code>mem</code>、<code>rd</code>、<code>wr</code> 和 <code>count</code>。每个时钟沿，<code>always_ff</code> 块根据当前值和输入算出它们的下一个值。</p>
+<p><strong>新的想法。</strong> 我们在 Lean 里写的就是这件事：一个装着寄存器的 record，再加上每种时钟各一个函数。一个从「现在的寄存器」到「时钟沿之后的寄存器」的函数，这就是 <code>always_ff</code> 块的全部。右边是同样的东西用 SystemVerilog 写：一个寄存器组成的 struct，以及在它上面的函数。</p>
+<div class="pair"><div class="col"><div class="lang">Lean</div><div class="hl"><pre><span></span><code><span class="kn">structure</span><span class="w"> </span><span class="n">Fifo</span><span class="w"> </span><span class="kn">where</span>
+<span class="w">  </span><span class="n">mem</span><span class="w">   </span><span class="o">:</span><span class="w"> </span><span class="n">Nat</span><span class="w"> </span><span class="bp">→</span><span class="w"> </span><span class="n">Nat</span><span class="w">   </span><span class="c1">-- the storage array</span>
+<span class="w">  </span><span class="n">rd</span><span class="w">    </span><span class="o">:</span><span class="w"> </span><span class="n">Nat</span><span class="w">         </span><span class="c1">-- read pointer</span>
+<span class="w">  </span><span class="n">wr</span><span class="w">    </span><span class="o">:</span><span class="w"> </span><span class="n">Nat</span><span class="w">         </span><span class="c1">-- write pointer</span>
+<span class="w">  </span><span class="n">count</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Nat</span><span class="w">         </span><span class="c1">-- number of words held</span>
+
+
+<span class="kn">def</span><span class="w"> </span><span class="n">full</span><span class="w">  </span><span class="o">(</span><span class="n">s</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Fifo</span><span class="o">)</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Bool</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="n">s</span><span class="bp">.</span><span class="n">count</span><span class="w"> </span><span class="bp">==</span><span class="w"> </span><span class="n">DEPTH</span>
+<span class="kn">def</span><span class="w"> </span><span class="n">empty</span><span class="w"> </span><span class="o">(</span><span class="n">s</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Fifo</span><span class="o">)</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Bool</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="n">s</span><span class="bp">.</span><span class="n">count</span><span class="w"> </span><span class="bp">==</span><span class="w"> </span><span class="mi">0</span>
+</code></pre></div></div><div class="col"><div class="lang">SystemVerilog</div><div class="hl"><pre><span></span><code><span class="k">typedef</span><span class="w"> </span><span class="k">struct</span><span class="w"> </span><span class="p">{</span>
+<span class="w">  </span><span class="kt">logic</span><span class="w"> </span><span class="p">[</span><span class="mi">7</span><span class="o">:</span><span class="mi">0</span><span class="p">]</span><span class="w"> </span><span class="n">mem</span><span class="w"> </span><span class="p">[</span><span class="mi">4</span><span class="p">];</span><span class="w">   </span><span class="c1">// the storage array</span>
+<span class="w">  </span><span class="kt">logic</span><span class="w"> </span><span class="p">[</span><span class="mi">1</span><span class="o">:</span><span class="mi">0</span><span class="p">]</span><span class="w"> </span><span class="n">rd</span><span class="p">;</span><span class="w">        </span><span class="c1">// read pointer</span>
+<span class="w">  </span><span class="kt">logic</span><span class="w"> </span><span class="p">[</span><span class="mi">1</span><span class="o">:</span><span class="mi">0</span><span class="p">]</span><span class="w"> </span><span class="n">wr</span><span class="p">;</span><span class="w">        </span><span class="c1">// write pointer</span>
+<span class="w">  </span><span class="kt">logic</span><span class="w"> </span><span class="p">[</span><span class="mi">2</span><span class="o">:</span><span class="mi">0</span><span class="p">]</span><span class="w"> </span><span class="n">count</span><span class="p">;</span><span class="w">     </span><span class="c1">// number of words held</span>
+<span class="p">}</span><span class="w"> </span><span class="n">fifo_t</span><span class="p">;</span>
+
+<span class="k">function</span><span class="w"> </span><span class="kt">bit</span><span class="w"> </span><span class="n">full</span><span class="w"> </span><span class="p">(</span><span class="n">fifo_t</span><span class="w"> </span><span class="n">s</span><span class="p">);</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">count</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">DEPTH</span><span class="p">;</span><span class="w"> </span><span class="k">endfunction</span>
+<span class="k">function</span><span class="w"> </span><span class="kt">bit</span><span class="w"> </span><span class="n">empty</span><span class="w"> </span><span class="p">(</span><span class="n">fifo_t</span><span class="w"> </span><span class="n">s</span><span class="p">);</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">count</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span><span class="w"> </span><span class="k">endfunction</span>
+</code></pre></div></div></div>
+<details class="fold"><summary>逐行解释：寄存器和标志位</summary><div class="foldbody"><ul>
+<li><code>structure Fifo where</code> 声明一个带命名字段的 record 类型，类似 <code>typedef struct</code>。每个字段写成 <code>name : type</code>。</li>
+<li><code>mem : Nat → Nat</code>。箭头类型 <code>A → B</code> 的意思是「从 <code>A</code> 到 <code>B</code> 的函数」：给它一个下标，它返回一个数据。数组说到底就是这么回事，所以我们用它来表示 <code>mem</code>。它对每个下标都有一项，但实际只用到 0 到 3。</li>
+<li><code>rd</code>、<code>wr</code>、<code>count</code> 是自然数。它们没有位宽；到 4 回绕的行为，在下面的 <code>push</code> 和 <code>pop</code> 里用 <code>%</code> 明确写出来。</li>
+<li><code>def full (s : Fifo) : Bool := s.count == DEPTH</code>：一个关于寄存器的函数，类似 <code>assign</code>。<code>s.count</code> 读一个字段，和 SV 一样。<code>==</code> 做比较，得到一个 <code>Bool</code>（<code>true</code> / <code>false</code>），类似 1 位的结果。</li>
+</ul></div></details>
+<div class="pair"><div class="col"><div class="lang">Lean</div><div class="hl"><pre><span></span><code><span class="kn">def</span><span class="w"> </span><span class="n">push</span><span class="w"> </span><span class="o">(</span><span class="n">s</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Fifo</span><span class="o">)</span><span class="w"> </span><span class="o">(</span><span class="n">x</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Nat</span><span class="o">)</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Fifo</span><span class="w"> </span><span class="o">:=</span>
+<span class="w">  </span><span class="o">{</span><span class="w"> </span><span class="n">s</span><span class="w"> </span><span class="k">with</span>
+<span class="w">    </span><span class="n">mem</span><span class="w">   </span><span class="o">:=</span><span class="w"> </span><span class="k">fun</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="bp">=&gt;</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="bp">=</span><span class="w"> </span><span class="n">s</span><span class="bp">.</span><span class="n">wr</span><span class="w"> </span><span class="k">then</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="n">s</span><span class="bp">.</span><span class="n">mem</span><span class="w"> </span><span class="n">i</span><span class="o">,</span>
+<span class="w">    </span><span class="n">wr</span><span class="w">    </span><span class="o">:=</span><span class="w"> </span><span class="o">(</span><span class="n">s</span><span class="bp">.</span><span class="n">wr</span><span class="w"> </span><span class="bp">+</span><span class="w"> </span><span class="mi">1</span><span class="o">)</span><span class="w"> </span><span class="bp">%</span><span class="w"> </span><span class="n">DEPTH</span><span class="o">,</span>
+<span class="w">    </span><span class="n">count</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="n">s</span><span class="bp">.</span><span class="n">count</span><span class="w"> </span><span class="bp">+</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="o">}</span>
+
+
+<span class="kn">def</span><span class="w"> </span><span class="n">pop</span><span class="w"> </span><span class="o">(</span><span class="n">s</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Fifo</span><span class="o">)</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Nat</span><span class="w"> </span><span class="bp">×</span><span class="w"> </span><span class="n">Fifo</span><span class="w"> </span><span class="o">:=</span>
+<span class="w">  </span><span class="o">(</span><span class="w"> </span><span class="n">s</span><span class="bp">.</span><span class="n">mem</span><span class="w"> </span><span class="n">s</span><span class="bp">.</span><span class="n">rd</span><span class="o">,</span><span class="w">                    </span><span class="c1">-- the word on dout</span>
+<span class="w">    </span><span class="o">{</span><span class="w"> </span><span class="n">s</span><span class="w"> </span><span class="k">with</span><span class="w">                       </span><span class="c1">-- the new flops</span>
+<span class="w">      </span><span class="n">rd</span><span class="w">    </span><span class="o">:=</span><span class="w"> </span><span class="o">(</span><span class="n">s</span><span class="bp">.</span><span class="n">rd</span><span class="w"> </span><span class="bp">+</span><span class="w"> </span><span class="mi">1</span><span class="o">)</span><span class="w"> </span><span class="bp">%</span><span class="w"> </span><span class="n">DEPTH</span><span class="o">,</span>
+<span class="w">      </span><span class="n">count</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="n">s</span><span class="bp">.</span><span class="n">count</span><span class="w"> </span><span class="bp">-</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="o">}</span><span class="w"> </span><span class="o">)</span>
+</code></pre></div></div><div class="col"><div class="lang">SystemVerilog</div><div class="hl"><pre><span></span><code><span class="k">function</span><span class="w"> </span><span class="n">fifo_t</span><span class="w"> </span><span class="n">push</span><span class="w"> </span><span class="p">(</span><span class="n">fifo_t</span><span class="w"> </span><span class="n">s</span><span class="p">,</span><span class="w"> </span><span class="kt">logic</span><span class="w"> </span><span class="p">[</span><span class="mi">7</span><span class="o">:</span><span class="mi">0</span><span class="p">]</span><span class="w"> </span><span class="n">x</span><span class="p">);</span>
+<span class="w">  </span><span class="n">fifo_t</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">s</span><span class="p">;</span><span class="w">                    </span><span class="c1">// the same flops, except:</span>
+<span class="w">  </span><span class="n">n</span><span class="p">.</span><span class="n">mem</span><span class="p">[</span><span class="n">s</span><span class="p">.</span><span class="n">wr</span><span class="p">]</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">x</span><span class="p">;</span>
+<span class="w">  </span><span class="n">n</span><span class="p">.</span><span class="n">wr</span><span class="w">        </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">s</span><span class="p">.</span><span class="n">wr</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">%</span><span class="w"> </span><span class="n">DEPTH</span><span class="p">;</span>
+<span class="w">  </span><span class="n">n</span><span class="p">.</span><span class="n">count</span><span class="w">     </span><span class="o">=</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">count</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
+<span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="n">n</span><span class="p">;</span>
+<span class="k">endfunction</span>
+<span class="k">function</span><span class="w"> </span><span class="n">word_fifo_t</span><span class="w"> </span><span class="n">pop</span><span class="w"> </span><span class="p">(</span><span class="n">fifo_t</span><span class="w"> </span><span class="n">s</span><span class="p">);</span>
+<span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="p">&#39;{</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">mem</span><span class="p">[</span><span class="n">s</span><span class="p">.</span><span class="n">rd</span><span class="p">],</span><span class="w">            </span><span class="c1">// the word on dout</span>
+<span class="w">            </span><span class="p">&#39;{</span><span class="w"> </span><span class="nl">mem:</span><span class="w">   </span><span class="n">s</span><span class="p">.</span><span class="n">mem</span><span class="p">,</span><span class="w">        </span><span class="c1">// the new flops</span>
+<span class="w">               </span><span class="nl">wr:</span><span class="w">    </span><span class="n">s</span><span class="p">.</span><span class="n">wr</span><span class="p">,</span>
+<span class="w">               </span><span class="nl">rd:</span><span class="w">    </span><span class="p">(</span><span class="n">s</span><span class="p">.</span><span class="n">rd</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">%</span><span class="w"> </span><span class="n">DEPTH</span><span class="p">,</span>
+<span class="w">               </span><span class="nl">count:</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">count</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">};</span>
+<span class="k">endfunction</span>
+</code></pre></div></div></div>
+<details class="fold"><summary>逐行解释：push 和 pop</summary><div class="foldbody"><p><strong><code>push</code></strong> 接收寄存器 <code>s</code> 和数据 <code>x</code>，返回时钟沿之后的寄存器（类型是 <code>Fifo</code>）。</p>
+<ul>
+<li><code>{ s with … }</code> 的意思是「<code>s</code> 的一份拷贝，只改这几个字段」。没提到的字段保持原值，就像 RTL 里的寄存器一样。在 SV 里，就是先拷贝 <code>fifo_t n = s;</code>，再做修改。</li>
+<li><code>mem := fun i =&gt; if i = s.wr then x else s.mem i</code>。<code>fun i =&gt; …</code> 是一个就地写的、没有名字的函数，类似 Python 的 <code>lambda i: …</code>。新的 memory 是这样一个函数：对下标 <code>i</code>，如果 <code>i</code> 是写指针就给出 <code>x</code>，否则给出原来那一项。这正是 <code>mem[wr] &lt;= din</code>：只改一项，其他不变。</li>
+<li><code>wr := (s.wr + 1) % DEPTH</code>。<code>%</code> 是取模，和 C 一样。一个从 3 回绕到 0 的 2 位指针，就写成 <code>(wr + 1) % 4</code>。</li>
+<li><code>count := s.count + 1</code>。多存了一个数据。</li>
+</ul>
+<p><strong><code>pop</code></strong> 返回两样东西，一个二元组 <code>Nat × Fifo</code>：<code>dout</code> 上的数据，以及新的寄存器。</p>
+<ul>
+<li><code>(a, b)</code> 构造二元组。<code>a</code> 是 <code>s.mem s.rd</code>：把 memory 作用在读指针上，也就是 <code>mem[rd]</code>。（函数调用用空格：<code>s.mem s.rd</code> 就是 <code>s.mem(s.rd)</code>。）</li>
+<li><code>b</code> 是新的寄存器：<code>rd</code> 往前移一位，<code>count</code> 减一。</li>
+<li>SV 版本得把新 struct 的每个字段都列出来；Lean 的 <code>with</code> 只需要列出变化的字段。</li>
+</ul></div></details>
+<p><strong>模型对吗？</strong> 模型是我们照着 Verilog 手写的，所以可能写错。有两种办法来弥补这个缺口：</p>
+<ul>
+<li><strong>翻译。</strong> 用工具从 Verilog 自动生成 Lean 模型。这样就得信任翻译器本身，或者去验证它。</li>
+<li><strong>检查。</strong> 保留手写的模型，检查它和 Verilog 是否等价，比如把模型转成 SVA，然后在 RTL 上跑 model checker。</li>
+</ul>
+<p>检查模型本身是一个单独的话题，留到以后的文章。在这一章里，就把上面的逐行对照当作两者之间的联系。</p>
+<p>复位也是一个函数。指针和计数清零。memory 不复位，所以它里面是 <code>m</code> 给出的任意值：</p>
+<div class="pair"><div class="col"><div class="lang">Lean</div><div class="hl"><pre><span></span><code><span class="kn">def</span><span class="w"> </span><span class="n">reset</span><span class="w"> </span><span class="o">(</span><span class="n">m</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Nat</span><span class="w"> </span><span class="bp">→</span><span class="w"> </span><span class="n">Nat</span><span class="o">)</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Fifo</span><span class="w"> </span><span class="o">:=</span>
+<span class="w">  </span><span class="o">{</span><span class="w"> </span><span class="n">mem</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="n">m</span><span class="o">,</span><span class="w"> </span><span class="n">rd</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="mi">0</span><span class="o">,</span><span class="w"> </span><span class="n">wr</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="mi">0</span><span class="o">,</span><span class="w"> </span><span class="n">count</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="o">}</span>
+</code></pre></div></div><div class="col"><div class="lang">SystemVerilog</div><div class="hl"><pre><span></span><code><span class="k">function</span><span class="w"> </span><span class="n">fifo_t</span><span class="w"> </span><span class="n">reset</span><span class="w"> </span><span class="p">(</span><span class="kt">logic</span><span class="w"> </span><span class="p">[</span><span class="mi">7</span><span class="o">:</span><span class="mi">0</span><span class="p">]</span><span class="w"> </span><span class="n">m</span><span class="w"> </span><span class="p">[</span><span class="mi">4</span><span class="p">]);</span><span class="w">   </span><span class="c1">// m: any contents</span>
+<span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="p">&#39;{</span><span class="w"> </span><span class="nl">mem:</span><span class="n">m</span><span class="p">,</span><span class="w"> </span><span class="nl">rd:</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nl">wr:</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nl">count:</span><span class="mi">0</span><span class="w"> </span><span class="p">};</span>
+<span class="k">endfunction</span>
+</code></pre></div></div></div>
+<p><strong>试一试。</strong> <code>#eval</code> 运行代码并打印结果，就像一行的 testbench。复位，push 10，push 20，然后 pop：</p>
+<div class="pair"><div class="col"><div class="lang">Lean</div><div class="hl"><pre><span></span><code><span class="bp">#</span><span class="n">eval</span><span class="w"> </span><span class="o">(</span><span class="n">pop</span><span class="w"> </span><span class="o">(</span><span class="n">push</span><span class="w"> </span><span class="o">(</span><span class="n">push</span><span class="w"> </span><span class="o">(</span><span class="n">reset</span><span class="w"> </span><span class="k">fun</span><span class="w"> </span><span class="bp">_</span><span class="w"> </span><span class="bp">=&gt;</span><span class="w"> </span><span class="mi">0</span><span class="o">)</span><span class="w"> </span><span class="mi">10</span><span class="o">)</span><span class="w"> </span><span class="mi">20</span><span class="o">))</span><span class="bp">.</span><span class="m">1</span>
+<span class="c1">-- 10</span>
+</code></pre></div></div><div class="col"><div class="lang">SystemVerilog</div><div class="hl"><pre><span></span><code><span class="k">initial</span><span class="w"> </span><span class="p">$</span><span class="n">display</span><span class="p">(</span><span class="s">&quot;%0d&quot;</span><span class="p">,</span>
+<span class="w">  </span><span class="n">pop</span><span class="p">(</span><span class="n">push</span><span class="p">(</span><span class="n">push</span><span class="p">(</span><span class="n">reset</span><span class="p">(</span><span class="n">zero_mem</span><span class="p">),</span><span class="w"> </span><span class="mi">10</span><span class="p">),</span><span class="w"> </span><span class="mi">20</span><span class="p">)).</span><span class="n">word</span><span class="p">);</span>
+<span class="c1">// 10</span>
+</code></pre></div></div></div>
+<details class="fold"><summary>这一行怎么读</summary><div class="foldbody"><p>从里往外读，就像读 SV 的函数调用一样：</p>
+<ul>
+<li><code>reset fun _ =&gt; 0</code> 是复位之后的 FIFO，每个 memory 项读出来都是 0。<code>fun _ =&gt; 0</code> 是一个忽略输入（<code>_</code> 表示「一个我们不起名字的输入」）、总是返回 0 的函数：一个全零的 memory，类似 <code>zero_mem</code>。</li>
+<li><code>push (…) 10</code> push 10，接着 <code>push (…) 20</code> push 20，然后 <code>pop (…)</code> 做 pop。</li>
+<li><code>.1</code> 取 <code>pop</code> 返回的二元组的第一部分：<code>dout</code> 上的数据。（<code>.2</code> 就是新的寄存器。）</li>
+</ul></div></details>
+<p>最早进去的数据 10 最先出来。这是一个测试。本章剩下的部分要覆盖所有的测试。</p>
+<h2>4. 「行为和记分板一样」是什么意思</h2>
+<p><strong>为什么需要这一步。</strong> 记分板是一串数据；模型是一组寄存器。要比较它们，我们需要一种办法从寄存器里读出这串数据。</p>
+<p><strong>你已经熟悉的。</strong> 测试失败时，你会看波形，手工推算 FIFO 里「装着」什么：从 <code>rd</code> 开始，读 <code>count</code> 项，遇到末尾就回绕。</p>
+<p><strong>新的想法。</strong> 把这个推算过程写成一个函数。它接收寄存器，返回记分板此时应该装着的那串数据：相当于一个从 RTL 状态重建记分板的 monitor。（如果你读形式化方法的资料，会看到它叫做<em>抽象函数</em>（abstraction function）。）</p>
+<div class="pair"><div class="col"><div class="lang">Lean</div><div class="hl"><pre><span></span><code><span class="kn">def</span><span class="w"> </span><span class="n">contents</span><span class="w"> </span><span class="o">(</span><span class="n">s</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Fifo</span><span class="o">)</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Spec</span><span class="w"> </span><span class="o">:=</span>
+<span class="w">  </span><span class="o">(</span><span class="n">List</span><span class="bp">.</span><span class="n">range</span><span class="w"> </span><span class="n">s</span><span class="bp">.</span><span class="n">count</span><span class="o">)</span><span class="bp">.</span><span class="n">map</span><span class="w"> </span><span class="o">(</span><span class="k">fun</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="bp">=&gt;</span><span class="w"> </span><span class="n">s</span><span class="bp">.</span><span class="n">mem</span><span class="w"> </span><span class="o">((</span><span class="n">s</span><span class="bp">.</span><span class="n">rd</span><span class="w"> </span><span class="bp">+</span><span class="w"> </span><span class="n">i</span><span class="o">)</span><span class="w"> </span><span class="bp">%</span><span class="w"> </span><span class="n">DEPTH</span><span class="o">))</span>
+</code></pre></div></div><div class="col"><div class="lang">SystemVerilog</div><div class="hl"><pre><span></span><code><span class="k">function</span><span class="w"> </span><span class="n">Spec</span><span class="w"> </span><span class="n">contents</span><span class="w"> </span><span class="p">(</span><span class="n">fifo_t</span><span class="w"> </span><span class="n">s</span><span class="p">);</span>
+<span class="w">  </span><span class="n">Spec</span><span class="w"> </span><span class="n">q</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{};</span>
+<span class="w">  </span><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">count</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="o">++</span><span class="p">)</span>
+<span class="w">    </span><span class="n">q</span><span class="p">.</span><span class="n">push_back</span><span class="p">(</span><span class="n">s</span><span class="p">.</span><span class="n">mem</span><span class="p">[(</span><span class="n">s</span><span class="p">.</span><span class="n">rd</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">i</span><span class="p">)</span><span class="w"> </span><span class="o">%</span><span class="w"> </span><span class="n">DEPTH</span><span class="p">]);</span>
+<span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="n">q</span><span class="p">;</span>
+<span class="k">endfunction</span>
+</code></pre></div></div></div>
+<details class="fold"><summary>逐行解释：contents</summary><div class="foldbody"><ul>
+<li><code>List.range s.count</code> 是列表 <code>[0, 1, …, count-1]</code>，也就是 SV 循环变量 <code>i</code> 依次取的值。</li>
+<li><code>.map (fun i =&gt; …)</code> 把函数作用到每个元素上，把结果收集成一个列表，相当于循环体里的 <code>push_back</code>。这里 Lean 没有 <code>for</code> 循环；对一个下标列表做 <code>map</code>，干的是同样的活。</li>
+<li>这个函数读的是 <code>s.mem ((s.rd + i) % DEPTH)</code>：<code>mem[rd]</code>、<code>mem[rd+1]</code>、…，到 4 回绕。</li>
+</ul></div></details>
+<p><strong>一个时钟上的断言。</strong> 有了 <code>contents</code>，我们就能说清楚「FIFO 的行为和记分板一样」是什么意思。对于 push <code>x</code>，两条路径必须得到同一串数据：</p>
+<ul>
+<li>先在 RTL 模型上 push <code>x</code>，再从新的寄存器读出数据：<code>contents (push s x)</code>；</li>
+<li>先从寄存器读出数据，再在记分板上 push <code>x</code>：<code>specPush (contents s) x</code>。</li>
+</ul>
+<p>画成一个方块，上面是 RTL 模型，下面是记分板：</p>
+<div class="hl"><pre><span></span><code> RTL model    s ──────────── push x ────────────▶ push s x
+              │                                      │
+           contents                               contents
+              ▼                                      ▼
+ scoreboard   contents s ─── specPush x ───▶ contents (push s x)
+</code></pre></div>
+
+<p>先往右再往下，或者先往下再往右：两条路绕过方块，最后必须得到同一串数据。pop 也是同样的方块，只是多一项检查：<code>dout</code> 上的数据必须是记分板最前面的那个数据。搞形式化的人把这叫做<strong>精化（refinement）</strong>：实现的每一步都对应规格的一步。</p>
+<p><strong>问题在哪。</strong> 对某些寄存器值，这个方块不成立。举两个例子：</p>
+<table>
+<thead>
+<tr>
+<th>寄存器状态，然后 push</th>
+<th>RTL 模型</th>
+<th>记分板</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>count = 7</code>；push <code>x</code></td>
+<td><code>full</code> 是 <code>count == 4</code>，这里为 0，所以 push 被接受</td>
+<td>装着 7 个数据，超过 4 个，所以 push 被拒绝</td>
+</tr>
+<tr>
+<td><code>rd = 0</code>、<code>count = 1</code>、<code>wr = 0</code>；FIFO 在 <code>mem[0]</code> 里存着 10；push 20</td>
+<td>把 20 写进 <code>mem[0]</code>，10 就丢了</td>
+<td><code>[10]</code> 变成 <code>[10, 20]</code></td>
+</tr>
+</tbody>
+</table>
+<p>硬件永远不会进入这些状态，但证明还不知道这一点。下一节把这些状态排除掉。</p>
+<h2>5. 不变式：每个时钟都成立的断言</h2>
+<p><strong>为什么需要这一步。</strong> 第 4 节的断言，在硬件永远到不了的寄存器值上不成立。我们必须把这些值排除掉，并且证明它们确实永远到不了。</p>
+<p><strong>你已经熟悉的。</strong> 你可能会在 RTL 里加这样的断言：<code>assert property (count &lt;= 4);</code>。在仿真里，断言只在你的测试恰好跑到的那些时钟上被检查。</p>
+<p><strong>新的想法。</strong> <strong>不变式（invariant）</strong>是寄存器的一个性质：复位后成立，并且每个时钟都保持成立。如果这两点都证明了，那么它在每次运行的每个可达状态上都成立，不需要任何测试。这是形式化证明的主要工具。</p>
+<p>我们的 FIFO 需要这样一个不变式：</p>
+<div class="pair"><div class="col"><div class="lang">Lean</div><div class="hl"><pre><span></span><code><span class="kn">def</span><span class="w"> </span><span class="n">FifoInv</span><span class="w"> </span><span class="o">(</span><span class="n">s</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Fifo</span><span class="o">)</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="kt">Prop</span><span class="w"> </span><span class="o">:=</span>
+<span class="w">  </span><span class="n">s</span><span class="bp">.</span><span class="n">count</span><span class="w"> </span><span class="bp">≤</span><span class="w"> </span><span class="n">DEPTH</span><span class="w"> </span><span class="bp">∧</span><span class="w"> </span><span class="n">s</span><span class="bp">.</span><span class="n">rd</span><span class="w"> </span><span class="bp">&lt;</span><span class="w"> </span><span class="n">DEPTH</span><span class="w"> </span><span class="bp">∧</span><span class="w"> </span><span class="n">s</span><span class="bp">.</span><span class="n">wr</span><span class="w"> </span><span class="bp">=</span><span class="w"> </span><span class="o">(</span><span class="n">s</span><span class="bp">.</span><span class="n">rd</span><span class="w"> </span><span class="bp">+</span><span class="w"> </span><span class="n">s</span><span class="bp">.</span><span class="n">count</span><span class="o">)</span><span class="w"> </span><span class="bp">%</span><span class="w"> </span><span class="n">DEPTH</span>
+</code></pre></div></div><div class="col"><div class="lang">SystemVerilog</div><div class="hl"><pre><span></span><code><span class="k">property</span><span class="w"> </span><span class="n">FifoInv</span><span class="p">;</span>
+<span class="w">  </span><span class="n">count</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="n">DEPTH</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="n">rd</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">DEPTH</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="n">wr</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="p">(</span><span class="n">rd</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">count</span><span class="p">)</span><span class="w"> </span><span class="o">%</span><span class="w"> </span><span class="n">DEPTH</span><span class="p">;</span>
+<span class="k">endproperty</span>
+</code></pre></div></div></div>
+<p>用大白话说：计数最多是 4，读指针是一个合法的下标，写指针正好在读指针之后 <code>count</code> 个位置。</p>
+<details class="fold"><summary>这些符号</summary><div class="foldbody"><ul>
+<li><code>∧</code> 是「与」（<code>&amp;&amp;</code>）。<code>≤</code> 就是 <code>&lt;=</code>。这里的 <code>=</code> 是比较，类似 <code>==</code>；Lean 没有赋值，所以 <code>=</code> 可以用来表示「相等」。</li>
+<li><code>Prop</code> 是命题的类型：一个或真或假、我们可以去证明的陈述。它类似 SVA 里的 <code>property</code>。<code>Bool</code>（<code>full</code> 用的就是它）是你计算出来的值；<code>Prop</code> 是你要证明的断言。</li>
+</ul></div></details>
+<p>这三部分正好排除了第 4 节的那些坏值：<code>count = 7</code> 违反第一条，<code>wr</code> 不在该在的位置违反第三条。每个证明里你都会遇到这件事：大部分工作是找到合适的不变式。</p>
+<p><strong>检查过 vs 证明过。</strong> 在仿真里，断言只在测试恰好跑到的时钟上被检查。在 Lean 里，不变式由三个定理证明：</p>
+<ol>
+<li>复位之后马上成立；</li>
+<li>如果 push 之前成立，那么 push 之后也成立；</li>
+<li>如果 pop 之前成立，那么 pop 之后也成立。</li>
+</ol>
+<p>合在一起，它们覆盖了 FIFO 可能到达的每一个状态，不管从什么样的复位开始、经过什么样的 push 和 pop 序列，都不需要测试。右边是你在仿真里检查同样三件事时会写的 SVA：</p>
+<div class="pair"><div class="col"><div class="lang">Lean</div><div class="hl"><pre><span></span><code><span class="kn">theorem</span><span class="w"> </span><span class="n">inv_reset</span><span class="w"> </span><span class="o">(</span><span class="n">m</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Nat</span><span class="w"> </span><span class="bp">→</span><span class="w"> </span><span class="n">Nat</span><span class="o">)</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">FifoInv</span><span class="w"> </span><span class="o">(</span><span class="n">reset</span><span class="w"> </span><span class="n">m</span><span class="o">)</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="k">by</span>
+<span class="w">  </span><span class="n">simp</span><span class="w"> </span><span class="o">[</span><span class="n">FifoInv</span><span class="o">,</span><span class="w"> </span><span class="n">reset</span><span class="o">,</span><span class="w"> </span><span class="n">DEPTH</span><span class="o">]</span>
+
+<span class="kn">theorem</span><span class="w"> </span><span class="n">inv_push</span><span class="w"> </span><span class="o">(</span><span class="n">s</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Fifo</span><span class="o">)</span><span class="w"> </span><span class="o">(</span><span class="n">x</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Nat</span><span class="o">)</span>
+<span class="w">    </span><span class="o">(</span><span class="n">h</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">FifoInv</span><span class="w"> </span><span class="n">s</span><span class="o">)</span><span class="w"> </span><span class="o">(</span><span class="n">hf</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">full</span><span class="w"> </span><span class="n">s</span><span class="w"> </span><span class="bp">=</span><span class="w"> </span><span class="n">false</span><span class="o">)</span><span class="w"> </span><span class="o">:</span>
+<span class="w">    </span><span class="n">FifoInv</span><span class="w"> </span><span class="o">(</span><span class="n">push</span><span class="w"> </span><span class="n">s</span><span class="w"> </span><span class="n">x</span><span class="o">)</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="k">by</span>
+<span class="w">  </span><span class="n">simp</span><span class="w"> </span><span class="o">[</span><span class="n">FifoInv</span><span class="o">,</span><span class="w"> </span><span class="n">push</span><span class="o">,</span><span class="w"> </span><span class="n">full</span><span class="o">,</span><span class="w"> </span><span class="n">DEPTH</span><span class="o">]</span><span class="w"> </span><span class="k">at</span><span class="w"> </span><span class="bp">*</span>
+<span class="w">  </span><span class="n">omega</span>
+
+<span class="kn">theorem</span><span class="w"> </span><span class="n">inv_pop</span><span class="w"> </span><span class="o">(</span><span class="n">s</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Fifo</span><span class="o">)</span>
+<span class="w">    </span><span class="o">(</span><span class="n">h</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">FifoInv</span><span class="w"> </span><span class="n">s</span><span class="o">)</span><span class="w"> </span><span class="o">(</span><span class="n">he</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">empty</span><span class="w"> </span><span class="n">s</span><span class="w"> </span><span class="bp">=</span><span class="w"> </span><span class="n">false</span><span class="o">)</span><span class="w"> </span><span class="o">:</span>
+<span class="w">    </span><span class="n">FifoInv</span><span class="w"> </span><span class="o">(</span><span class="n">pop</span><span class="w"> </span><span class="n">s</span><span class="o">)</span><span class="bp">.</span><span class="m">2</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="k">by</span>
+<span class="w">  </span><span class="n">simp</span><span class="w"> </span><span class="o">[</span><span class="n">FifoInv</span><span class="o">,</span><span class="w"> </span><span class="n">pop</span><span class="o">,</span><span class="w"> </span><span class="n">empty</span><span class="o">,</span><span class="w"> </span><span class="n">DEPTH</span><span class="o">]</span><span class="w"> </span><span class="k">at</span><span class="w"> </span><span class="bp">*</span>
+<span class="w">  </span><span class="n">omega</span>
+</code></pre></div></div><div class="col"><div class="lang">SystemVerilog</div><div class="hl"><pre><span></span><code><span class="c1">// after reset</span>
+<span class="k">assert</span><span class="w"> </span><span class="k">property</span><span class="w"> </span><span class="p">(@(</span><span class="k">posedge</span><span class="w"> </span><span class="n">clk</span><span class="p">)</span><span class="w"> </span><span class="p">$</span><span class="n">rose</span><span class="p">(</span><span class="n">rst_n</span><span class="p">)</span><span class="w"> </span><span class="o">|-&gt;</span><span class="w"> </span><span class="n">FifoInv</span><span class="p">);</span>
+
+<span class="c1">// after an accepted push, in the next clock</span>
+<span class="k">assert</span><span class="w"> </span><span class="k">property</span><span class="w"> </span><span class="p">(@(</span><span class="k">posedge</span><span class="w"> </span><span class="n">clk</span><span class="p">)</span>
+<span class="w">                 </span><span class="n">FifoInv</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="n">push</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="o">!</span><span class="n">full</span><span class="w"> </span><span class="o">|=&gt;</span><span class="w"> </span><span class="n">FifoInv</span><span class="p">);</span>
+
+
+
+<span class="c1">// after an accepted pop, in the next clock</span>
+<span class="k">assert</span><span class="w"> </span><span class="k">property</span><span class="w"> </span><span class="p">(@(</span><span class="k">posedge</span><span class="w"> </span><span class="n">clk</span><span class="p">)</span>
+<span class="w">                 </span><span class="n">FifoInv</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="n">pop</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="o">!</span><span class="n">empty</span><span class="w"> </span><span class="o">|=&gt;</span><span class="w"> </span><span class="n">FifoInv</span><span class="p">);</span>
+</code></pre></div></div></div>
+<details class="fold"><summary>定理怎么读，以及证明步骤</summary><div class="foldbody"><ul>
+<li><code>theorem inv_push (…) : … := by …</code> 有三个部分。最后一个 <code>:</code> 之前括号里的东西，都是我们可以假设的条件，每个都有名字：<code>h</code> 表示不变式现在成立，<code>hf</code> 表示 FIFO 不满。<code>:</code> 后面是要证明的断言：<code>FifoInv (push s x)</code>，即 push 之后不变式成立。<code>:= by</code> 后面是证明步骤。</li>
+<li>这和 SVA 的 <code>antecedent |=&gt; consequent</code> 是同一个结构：假设条件相当于左边，断言相当于右边。</li>
+<li>现在还不用看懂证明步骤。<code>simp</code> 展开定义并做化简；<code>omega</code> 是一个自动求解整数算术的工具，包括对常数取 <code>%</code>。两者合起来帮你搞定指针运算。要点是：如果断言是错的，Lean 会拒绝它。</li>
+</ul></div></details>
+<h2>6. 证明 RTL 的每个时钟都和记分板一致</h2>
+<p><strong>为什么需要这一步。</strong> 第 4 节说了我们想要什么：每个时钟，RTL 模型和记分板做同一件事。第 5 节排除了不成立的那些寄存器值。现在我们证明，对其他所有值它都成立。一共三个定理，每个都假设不变式成立：</p>
+<ol>
+<li><code>full</code> 和 <code>empty</code> 标志是对的；</li>
+<li>RTL 上的一次 push 就是记分板上的一次 push；</li>
+<li>RTL 上的一次 pop 就是记分板上的一次 pop，并且 <code>dout</code> 上的数据相同。</li>
+</ol>
+<p>这里只列出每个定理断言了什么，不讲怎么证。证明在 <code>Fifo.lean</code> 里标题为 "The refinement" 的那部分；每次编译这个文件，Lean 都会检查它们。</p>
+<p><strong>标志位名副其实。</strong> <code>full</code> 为 false 恰好当记分板还有空位，<code>empty</code> 为 false 恰好当记分板里有数据：</p>
+<div class="pair"><div class="col"><div class="lang">Lean</div><div class="hl"><pre><span></span><code><span class="kn">theorem</span><span class="w"> </span><span class="n">full_iff</span><span class="w"> </span><span class="o">(</span><span class="n">s</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Fifo</span><span class="o">)</span><span class="w"> </span><span class="o">(</span><span class="n">h</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">FifoInv</span><span class="w"> </span><span class="n">s</span><span class="o">)</span><span class="w"> </span><span class="o">:</span>
+<span class="w">    </span><span class="n">full</span><span class="w"> </span><span class="n">s</span><span class="w"> </span><span class="bp">=</span><span class="w"> </span><span class="n">false</span><span class="w"> </span><span class="bp">↔</span><span class="w"> </span><span class="o">(</span><span class="n">contents</span><span class="w"> </span><span class="n">s</span><span class="o">)</span><span class="bp">.</span><span class="n">length</span><span class="w"> </span><span class="bp">&lt;</span><span class="w"> </span><span class="n">DEPTH</span>
+
+<span class="kn">theorem</span><span class="w"> </span><span class="n">empty_iff</span><span class="w"> </span><span class="o">(</span><span class="n">s</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Fifo</span><span class="o">)</span><span class="w"> </span><span class="o">:</span>
+<span class="w">    </span><span class="n">empty</span><span class="w"> </span><span class="n">s</span><span class="w"> </span><span class="bp">=</span><span class="w"> </span><span class="n">false</span><span class="w"> </span><span class="bp">↔</span><span class="w"> </span><span class="n">contents</span><span class="w"> </span><span class="n">s</span><span class="w"> </span><span class="bp">≠</span><span class="w"> </span><span class="o">[]</span>
+</code></pre></div></div><div class="col"><div class="lang">SystemVerilog</div><div class="hl"><pre><span></span><code><span class="c1">// s = the current flops; contents() as in section 4</span>
+<span class="k">assert</span><span class="w"> </span><span class="k">property</span><span class="w"> </span><span class="p">(</span><span class="n">FifoInv</span><span class="w"> </span><span class="o">|-&gt;</span>
+<span class="w">                 </span><span class="p">(</span><span class="o">!</span><span class="n">full</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="p">(</span><span class="n">contents</span><span class="p">(</span><span class="n">s</span><span class="p">).</span><span class="n">size</span><span class="p">()</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">DEPTH</span><span class="p">)));</span>
+
+<span class="k">assert</span><span class="w"> </span><span class="k">property</span><span class="w"> </span><span class="p">(</span><span class="o">!</span><span class="n">empty</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="p">(</span><span class="n">contents</span><span class="p">(</span><span class="n">s</span><span class="p">).</span><span class="n">size</span><span class="p">()</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="mi">0</span><span class="p">));</span>
+</code></pre></div></div></div>
+<p>这一点很重要。如果一个 FIFO 的 <code>full</code> 标志晚了一项才拉起来，它能通过很多测试，却还是会丢数据。</p>
+<details class="fold"><summary>这些符号</summary><div class="foldbody"><p><code>↔</code> 是「当且仅当」：两边同时为真或同时为假，类似对两个条件做 <code>==</code>。<code>≠</code> 就是 <code>!=</code>。<code>full_iff</code> 需要不变式 <code>h</code>（如果 <code>count</code> 超过 4，<code>full</code> 就会说谎）；<code>empty_iff</code> 不需要。</p></div></details>
+<p><strong>RTL 里的 push 就是记分板里的 push：</strong></p>
+<div class="pair"><div class="col"><div class="lang">Lean</div><div class="hl"><pre><span></span><code><span class="kn">theorem</span><span class="w"> </span><span class="n">push_ok</span><span class="w"> </span><span class="o">(</span><span class="n">s</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Fifo</span><span class="o">)</span><span class="w"> </span><span class="o">(</span><span class="n">x</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Nat</span><span class="o">)</span>
+<span class="w">    </span><span class="o">(</span><span class="n">h</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">FifoInv</span><span class="w"> </span><span class="n">s</span><span class="o">)</span><span class="w"> </span><span class="o">(</span><span class="n">hf</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">full</span><span class="w"> </span><span class="n">s</span><span class="w"> </span><span class="bp">=</span><span class="w"> </span><span class="n">false</span><span class="o">)</span><span class="w"> </span><span class="o">:</span>
+<span class="w">    </span><span class="n">specPush</span><span class="w"> </span><span class="o">(</span><span class="n">contents</span><span class="w"> </span><span class="n">s</span><span class="o">)</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="bp">=</span><span class="w"> </span><span class="n">some</span><span class="w"> </span><span class="o">(</span><span class="n">contents</span><span class="w"> </span><span class="o">(</span><span class="n">push</span><span class="w"> </span><span class="n">s</span><span class="w"> </span><span class="n">x</span><span class="o">))</span>
+</code></pre></div></div><div class="col"><div class="lang">SystemVerilog</div><div class="hl"><pre><span></span><code><span class="k">assert</span><span class="w"> </span><span class="k">property</span><span class="w"> </span><span class="p">(</span><span class="n">FifoInv</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="n">push</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="o">!</span><span class="n">full</span>
+<span class="w">  </span><span class="o">|=&gt;</span><span class="w"> </span><span class="n">contents</span><span class="p">(</span><span class="n">s</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="p">{$</span><span class="n">past</span><span class="p">(</span><span class="n">contents</span><span class="p">(</span><span class="n">s</span><span class="p">)),</span><span class="w"> </span><span class="p">$</span><span class="n">past</span><span class="p">(</span><span class="n">din</span><span class="p">)});</span>
+</code></pre></div></div></div>
+<p>这就是第 4 节的那个方块，写成了定理。</p>
+<details class="fold"><summary>对照方块来读 push_ok</summary><div class="foldbody"><p>回忆一下，<code>contents s</code> 是寄存器为 <code>s</code> 时记分板应该装着的那串数据：<code>mem[rd]</code>、<code>mem[rd+1]</code>、…，共 <code>count</code> 个。定理有两边：</p>
+<ul>
+<li>左边 <code>specPush (contents s) x</code>：先从寄存器读出数据，再在记分板上 push <code>x</code>（先往下再往右）；</li>
+<li>右边 <code>contents (push s x)</code>：先在 RTL 模型上 push <code>x</code>，再从新的寄存器读出数据（先往右再往下）。</li>
+</ul>
+<p>两边相等。（<code>some</code> 只是说明记分板接受了这次 push。）假设 <code>h</code> 和 <code>hf</code> 分别是不变式和「不满」：正好排除了第 4 节的那些坏值。</p></div></details>
+<p><strong>RTL 里的 pop 就是记分板里的 pop，并且 <code>dout</code> 上的数据相同：</strong></p>
+<div class="pair"><div class="col"><div class="lang">Lean</div><div class="hl"><pre><span></span><code><span class="kn">theorem</span><span class="w"> </span><span class="n">pop_ok</span><span class="w"> </span><span class="o">(</span><span class="n">s</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Fifo</span><span class="o">)</span><span class="w"> </span><span class="o">(</span><span class="n">h</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">FifoInv</span><span class="w"> </span><span class="n">s</span><span class="o">)</span><span class="w"> </span><span class="o">(</span><span class="n">he</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">empty</span><span class="w"> </span><span class="n">s</span><span class="w"> </span><span class="bp">=</span><span class="w"> </span><span class="n">false</span><span class="o">)</span><span class="w"> </span><span class="o">:</span>
+<span class="w">    </span><span class="n">specPop</span><span class="w"> </span><span class="o">(</span><span class="n">contents</span><span class="w"> </span><span class="n">s</span><span class="o">)</span><span class="w"> </span><span class="bp">=</span><span class="w"> </span><span class="n">some</span><span class="w"> </span><span class="o">((</span><span class="n">pop</span><span class="w"> </span><span class="n">s</span><span class="o">)</span><span class="bp">.</span><span class="m">1</span><span class="o">,</span><span class="w"> </span><span class="n">contents</span><span class="w"> </span><span class="o">(</span><span class="n">pop</span><span class="w"> </span><span class="n">s</span><span class="o">)</span><span class="bp">.</span><span class="m">2</span><span class="o">)</span>
+</code></pre></div></div><div class="col"><div class="lang">SystemVerilog</div><div class="hl"><pre><span></span><code><span class="k">assert</span><span class="w"> </span><span class="k">property</span><span class="w"> </span><span class="p">(</span><span class="n">FifoInv</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="n">pop</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="o">!</span><span class="n">empty</span>
+<span class="w">  </span><span class="o">|-&gt;</span><span class="w"> </span><span class="n">dout</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">contents</span><span class="p">(</span><span class="n">s</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+<span class="w">  </span><span class="p">##</span><span class="mi">1</span><span class="w"> </span><span class="n">contents</span><span class="p">(</span><span class="n">s</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="p">$</span><span class="n">past</span><span class="p">(</span><span class="n">contents</span><span class="p">(</span><span class="n">s</span><span class="p">))[</span><span class="mi">1</span><span class="o">:</span><span class="p">$]);</span>
+</code></pre></div></div></div>
+<details class="fold"><summary>读 pop_ok，以及证明是怎么做的</summary><div class="foldbody"><p><strong><code>pop_ok</code>。</strong> <code>(pop s).1</code> 是 <code>dout</code> 上的数据，<code>(pop s).2</code> 是 pop 之后的寄存器。断言是：记分板的 pop 给出同一个数据，并且剩下的那串数据就是从新寄存器读出来的那串。</p>
+<p><strong>证明是怎么做的。</strong> <code>push_ok</code> 和 <code>pop_ok</code> 的证明各有十行左右。以 push 为例，思路是：把新的数据串拆成「旧数据，写操作没碰到它们」和「末尾的新数据」两部分。写操作碰不到旧数据，因为 <code>wr</code> 在 <code>rd</code> 之后 <code>count</code> 个位置，而且 <code>count &lt; 4</code>；不变式正是在这里用上的。</p></div></details>
+<h2>7. 从一个时钟到每一次运行</h2>
+<p><strong>为什么需要这一步。</strong> 第 6 节证明了：从任何满足不变式的寄存器出发，RTL 的一个时钟和记分板一致。但一个测试是连续的很多个时钟。这里我们把单个时钟的结果串起来，得到关于整次运行的结论：从复位开始，任意长度的每一个 push 和 pop 序列。</p>
+<p><strong>你已经熟悉的。</strong> regression（回归测试）把同一个输入序列同时送进 DUT 和记分板，比较两边的输出。它会对很多随机序列做这件事。</p>
+<p><strong>在 Lean 中。</strong> 先写驱动器（driver）。它接收一个操作列表，<code>some x</code> 表示「push x」，<code>none</code> 表示「pop」，返回输出的数据。被拒绝的操作直接跳过，就像 driver 会等待一样。下面是 RTL 模型的版本：</p>
+<div class="pair"><div class="col"><div class="lang">Lean</div><div class="hl"><pre><span></span><code><span class="kn">def</span><span class="w"> </span><span class="n">runImpl</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">List</span><span class="w"> </span><span class="o">(</span><span class="n">Option</span><span class="w"> </span><span class="n">Nat</span><span class="o">)</span><span class="w"> </span><span class="bp">→</span><span class="w"> </span><span class="n">Fifo</span><span class="w"> </span><span class="bp">→</span><span class="w"> </span><span class="n">List</span><span class="w"> </span><span class="n">Nat</span>
+<span class="w">  </span><span class="bp">|</span><span class="w"> </span><span class="o">[],</span><span class="w">             </span><span class="bp">_</span><span class="w"> </span><span class="bp">=&gt;</span><span class="w"> </span><span class="o">[]</span>
+<span class="w">  </span><span class="bp">|</span><span class="w"> </span><span class="n">some</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="bp">::</span><span class="w"> </span><span class="n">ops</span><span class="o">,</span><span class="w">  </span><span class="n">s</span><span class="w"> </span><span class="bp">=&gt;</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">full</span><span class="w"> </span><span class="n">s</span><span class="w"> </span><span class="k">then</span><span class="w"> </span><span class="n">runImpl</span><span class="w"> </span><span class="n">ops</span><span class="w"> </span><span class="n">s</span>
+<span class="w">                         </span><span class="k">else</span><span class="w"> </span><span class="n">runImpl</span><span class="w"> </span><span class="n">ops</span><span class="w"> </span><span class="o">(</span><span class="n">push</span><span class="w"> </span><span class="n">s</span><span class="w"> </span><span class="n">x</span><span class="o">)</span>
+<span class="w">  </span><span class="bp">|</span><span class="w"> </span><span class="n">none</span><span class="w"> </span><span class="bp">::</span><span class="w"> </span><span class="n">ops</span><span class="o">,</span><span class="w">    </span><span class="n">s</span><span class="w"> </span><span class="bp">=&gt;</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">empty</span><span class="w"> </span><span class="n">s</span><span class="w"> </span><span class="k">then</span><span class="w"> </span><span class="n">runImpl</span><span class="w"> </span><span class="n">ops</span><span class="w"> </span><span class="n">s</span>
+<span class="w">                         </span><span class="k">else</span><span class="w"> </span><span class="o">(</span><span class="n">pop</span><span class="w"> </span><span class="n">s</span><span class="o">)</span><span class="bp">.</span><span class="m">1</span><span class="w"> </span><span class="bp">::</span><span class="w"> </span><span class="n">runImpl</span><span class="w"> </span><span class="n">ops</span><span class="w"> </span><span class="o">(</span><span class="n">pop</span><span class="w"> </span><span class="n">s</span><span class="o">)</span><span class="bp">.</span><span class="m">2</span>
+</code></pre></div></div><div class="col"><div class="lang">SystemVerilog</div><div class="hl"><pre><span></span><code><span class="k">function</span><span class="w"> </span><span class="k">automatic</span><span class="w"> </span><span class="n">Words</span><span class="w"> </span><span class="n">run_impl</span><span class="w"> </span><span class="p">(</span><span class="n">Ops</span><span class="w"> </span><span class="n">ops</span><span class="p">,</span><span class="w"> </span><span class="n">fifo_t</span><span class="w"> </span><span class="n">s</span><span class="p">);</span>
+<span class="w">  </span><span class="n">Ops</span><span class="w"> </span><span class="n">rest</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ops</span><span class="p">[</span><span class="mi">1</span><span class="o">:</span><span class="p">$];</span>
+<span class="w">  </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ops</span><span class="p">.</span><span class="n">size</span><span class="p">()</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="p">{};</span>
+<span class="w">  </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ops</span><span class="p">[</span><span class="mi">0</span><span class="p">].</span><span class="n">is_push</span><span class="p">)</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">full</span><span class="p">(</span><span class="n">s</span><span class="p">)</span><span class="w"> </span><span class="o">?</span><span class="w"> </span><span class="n">run_impl</span><span class="p">(</span><span class="n">rest</span><span class="p">,</span><span class="w"> </span><span class="n">s</span><span class="p">)</span>
+<span class="w">                   </span><span class="o">:</span><span class="w"> </span><span class="n">run_impl</span><span class="p">(</span><span class="n">rest</span><span class="p">,</span><span class="w"> </span><span class="n">push</span><span class="p">(</span><span class="n">s</span><span class="p">,</span><span class="w"> </span><span class="n">ops</span><span class="p">[</span><span class="mi">0</span><span class="p">].</span><span class="n">x</span><span class="p">));</span>
+<span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="n">empty</span><span class="p">(</span><span class="n">s</span><span class="p">)</span><span class="w"> </span><span class="o">?</span><span class="w"> </span><span class="n">run_impl</span><span class="p">(</span><span class="n">rest</span><span class="p">,</span><span class="w"> </span><span class="n">s</span><span class="p">)</span>
+<span class="w">                  </span><span class="o">:</span><span class="w"> </span><span class="p">{</span><span class="n">pop</span><span class="p">(</span><span class="n">s</span><span class="p">).</span><span class="n">word</span><span class="p">,</span><span class="w"> </span><span class="n">run_impl</span><span class="p">(</span><span class="n">rest</span><span class="p">,</span><span class="w"> </span><span class="n">pop</span><span class="p">(</span><span class="n">s</span><span class="p">).</span><span class="n">fifo</span><span class="p">)};</span>
+<span class="k">endfunction</span>
+</code></pre></div></div></div>
+<details class="fold"><summary>逐行解释：驱动器</summary><div class="foldbody"><ul>
+<li><code>List (Option Nat) → Fifo → List Nat</code> 是一个两输入一输出的函数类型，从左往右读：一个操作列表，初始的寄存器，返回输出的数据列表。（每个 <code>→</code> 隔开一个输入；最后一个类型是结果。）</li>
+<li>每一行 <code>|</code> 是一种情况，按操作列表的形状来选，和 <code>match</code> 一样：</li>
+<li><code>[]</code>：没有操作了，所以不再输出数据（<code>[]</code>）。<code>_</code> 表示「寄存器，这里用不到」。</li>
+<li><code>some x :: ops</code>：第一个操作是「push <code>x</code>」，<code>ops</code> 是剩下的操作。如果 FIFO 满了就跳过；否则从 push 之后的寄存器开始执行剩下的操作。</li>
+<li><code>none :: ops</code>：第一个操作是 pop。如果为空就跳过；否则先输出 pop 出来的数据 <code>(pop s).1</code>，然后是剩下操作输出的数据。</li>
+<li><code>w :: list</code> 把 <code>w</code> 放到列表最前面，类似 <code>{w, list}</code>。</li>
+<li>这里没有循环。函数对剩下的列表调用自己，每次调用处理一个操作，直到列表为空。SV 版本也是这么写的；对 <code>ops</code> 写一个 <code>for</code> 循环也能做同样的事。</li>
+</ul></div></details>
+<p>记分板也用同样的驱动器：</p>
+<div class="pair"><div class="col"><div class="lang">Lean</div><div class="hl"><pre><span></span><code><span class="kn">def</span><span class="w"> </span><span class="n">runSpec</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">List</span><span class="w"> </span><span class="o">(</span><span class="n">Option</span><span class="w"> </span><span class="n">Nat</span><span class="o">)</span><span class="w"> </span><span class="bp">→</span><span class="w"> </span><span class="n">Spec</span><span class="w"> </span><span class="bp">→</span><span class="w"> </span><span class="n">List</span><span class="w"> </span><span class="n">Nat</span>
+<span class="w">  </span><span class="bp">|</span><span class="w"> </span><span class="o">[],</span><span class="w">            </span><span class="bp">_</span><span class="w"> </span><span class="bp">=&gt;</span><span class="w"> </span><span class="o">[]</span>
+<span class="w">  </span><span class="bp">|</span><span class="w"> </span><span class="n">some</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="bp">::</span><span class="w"> </span><span class="n">ops</span><span class="o">,</span><span class="w"> </span><span class="n">q</span><span class="w"> </span><span class="bp">=&gt;</span><span class="w"> </span><span class="k">match</span><span class="w"> </span><span class="n">specPush</span><span class="w"> </span><span class="n">q</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="k">with</span>
+<span class="w">                        </span><span class="bp">|</span><span class="w"> </span><span class="n">some</span><span class="w"> </span><span class="n">q&#39;</span><span class="w"> </span><span class="bp">=&gt;</span><span class="w"> </span><span class="n">runSpec</span><span class="w"> </span><span class="n">ops</span><span class="w"> </span><span class="n">q&#39;</span>
+<span class="w">                        </span><span class="bp">|</span><span class="w"> </span><span class="n">none</span><span class="w">    </span><span class="bp">=&gt;</span><span class="w"> </span><span class="n">runSpec</span><span class="w"> </span><span class="n">ops</span><span class="w"> </span><span class="n">q</span>
+<span class="w">  </span><span class="bp">|</span><span class="w"> </span><span class="n">none</span><span class="w"> </span><span class="bp">::</span><span class="w"> </span><span class="n">ops</span><span class="o">,</span><span class="w">   </span><span class="n">q</span><span class="w"> </span><span class="bp">=&gt;</span><span class="w"> </span><span class="k">match</span><span class="w"> </span><span class="n">specPop</span><span class="w"> </span><span class="n">q</span><span class="w"> </span><span class="k">with</span>
+<span class="w">                        </span><span class="bp">|</span><span class="w"> </span><span class="n">some</span><span class="w"> </span><span class="o">(</span><span class="n">y</span><span class="o">,</span><span class="w"> </span><span class="n">q&#39;</span><span class="o">)</span><span class="w"> </span><span class="bp">=&gt;</span><span class="w"> </span><span class="n">y</span><span class="w"> </span><span class="bp">::</span><span class="w"> </span><span class="n">runSpec</span><span class="w"> </span><span class="n">ops</span><span class="w"> </span><span class="n">q&#39;</span>
+<span class="w">                        </span><span class="bp">|</span><span class="w"> </span><span class="n">none</span><span class="w">         </span><span class="bp">=&gt;</span><span class="w"> </span><span class="n">runSpec</span><span class="w"> </span><span class="n">ops</span><span class="w"> </span><span class="n">q</span>
+</code></pre></div></div><div class="col"><div class="lang">SystemVerilog</div><div class="hl"><pre><span></span><code><span class="k">function</span><span class="w"> </span><span class="k">automatic</span><span class="w"> </span><span class="n">Words</span><span class="w"> </span><span class="n">run_spec</span><span class="w"> </span><span class="p">(</span><span class="n">Ops</span><span class="w"> </span><span class="n">ops</span><span class="p">,</span><span class="w"> </span><span class="n">Spec</span><span class="w"> </span><span class="n">q</span><span class="p">);</span>
+<span class="w">  </span><span class="n">Ops</span><span class="w"> </span><span class="n">rest</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ops</span><span class="p">[</span><span class="mi">1</span><span class="o">:</span><span class="p">$];</span>
+<span class="w">  </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ops</span><span class="p">.</span><span class="n">size</span><span class="p">()</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="p">{};</span>
+<span class="w">  </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ops</span><span class="p">[</span><span class="mi">0</span><span class="p">].</span><span class="n">is_push</span><span class="p">)</span><span class="w"> </span><span class="k">begin</span>
+<span class="w">    </span><span class="n">Opt_Spec</span><span class="w"> </span><span class="n">r</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">spec_push</span><span class="p">(</span><span class="n">q</span><span class="p">,</span><span class="w"> </span><span class="n">ops</span><span class="p">[</span><span class="mi">0</span><span class="p">].</span><span class="n">x</span><span class="p">);</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">r</span><span class="p">.</span><span class="n">valid</span><span class="w"> </span><span class="o">?</span><span class="w"> </span><span class="n">run_spec</span><span class="p">(</span><span class="n">rest</span><span class="p">,</span><span class="w"> </span><span class="n">r</span><span class="p">.</span><span class="n">q</span><span class="p">)</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">run_spec</span><span class="p">(</span><span class="n">rest</span><span class="p">,</span><span class="w"> </span><span class="n">q</span><span class="p">);</span>
+<span class="w">  </span><span class="k">end</span>
+<span class="w">  </span><span class="k">begin</span>
+<span class="w">    </span><span class="n">Opt_Word_Spec</span><span class="w"> </span><span class="n">r</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">spec_pop</span><span class="p">(</span><span class="n">q</span><span class="p">);</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">r</span><span class="p">.</span><span class="n">valid</span><span class="w"> </span><span class="o">?</span><span class="w"> </span><span class="p">{</span><span class="n">r</span><span class="p">.</span><span class="n">word</span><span class="p">,</span><span class="w"> </span><span class="n">run_spec</span><span class="p">(</span><span class="n">rest</span><span class="p">,</span><span class="w"> </span><span class="n">r</span><span class="p">.</span><span class="n">q</span><span class="p">)}</span>
+<span class="w">                   </span><span class="o">:</span><span class="w"> </span><span class="n">run_spec</span><span class="p">(</span><span class="n">rest</span><span class="p">,</span><span class="w"> </span><span class="n">q</span><span class="p">);</span>
+<span class="w">  </span><span class="k">end</span>
+<span class="k">endfunction</span>
+</code></pre></div></div></div>
+<details class="fold"><summary>这里有什么新东西</summary><div class="foldbody"><ul>
+<li><code>match specPush q x with | some q' =&gt; … | none =&gt; …</code> 查看 <code>Option</code> 结果的内容：如果 push 被接受，<code>q'</code> 就是新队列（对应右边的 <code>r.valid</code> 和 <code>r.q</code>）；如果被拒绝，就保留 <code>q</code>。像 <code>q'</code> 这样的名字只是个名字；Lean 的名字里允许出现 <code>'</code>。</li>
+<li><code>some (y, q')</code> 既检查了「被接受」，又把二元组拆开：<code>y</code> 是 pop 出来的数据，<code>q'</code> 是剩下的队列。</li>
+</ul></div></details>
+<p>一个回归测试就是：把两者跑在同一个序列上（push 10，push 20，pop，push 30，pop，pop），然后比较。</p>
+<div class="pair"><div class="col"><div class="lang">Lean</div><div class="hl"><pre><span></span><code><span class="c1">-- push 10, push 20, pop, push 30, pop, pop</span>
+<span class="bp">#</span><span class="n">eval</span><span class="w"> </span><span class="n">runImpl</span><span class="w"> </span><span class="o">[</span><span class="n">some</span><span class="w"> </span><span class="mi">10</span><span class="o">,</span><span class="w"> </span><span class="n">some</span><span class="w"> </span><span class="mi">20</span><span class="o">,</span><span class="w"> </span><span class="n">none</span><span class="o">,</span><span class="w"> </span><span class="n">some</span><span class="w"> </span><span class="mi">30</span><span class="o">,</span><span class="w"> </span><span class="n">none</span><span class="o">,</span><span class="w"> </span><span class="n">none</span><span class="o">]</span>
+<span class="w">              </span><span class="o">(</span><span class="n">reset</span><span class="w"> </span><span class="k">fun</span><span class="w"> </span><span class="bp">_</span><span class="w"> </span><span class="bp">=&gt;</span><span class="w"> </span><span class="mi">0</span><span class="o">)</span>
+<span class="c1">-- [10, 20, 30]</span>
+<span class="bp">#</span><span class="n">eval</span><span class="w"> </span><span class="n">runSpec</span><span class="w"> </span><span class="o">[</span><span class="n">some</span><span class="w"> </span><span class="mi">10</span><span class="o">,</span><span class="w"> </span><span class="n">some</span><span class="w"> </span><span class="mi">20</span><span class="o">,</span><span class="w"> </span><span class="n">none</span><span class="o">,</span><span class="w"> </span><span class="n">some</span><span class="w"> </span><span class="mi">30</span><span class="o">,</span><span class="w"> </span><span class="n">none</span><span class="o">,</span><span class="w"> </span><span class="n">none</span><span class="o">]</span><span class="w"> </span><span class="o">[]</span>
+<span class="c1">-- [10, 20, 30]</span>
+</code></pre></div></div><div class="col"><div class="lang">SystemVerilog</div><div class="hl"><pre><span></span><code><span class="c1">// OPS = &#39;{PUSH(10), PUSH(20), POP, PUSH(30), POP, POP}</span>
+<span class="k">initial</span><span class="w"> </span><span class="p">$</span><span class="n">display</span><span class="p">(</span><span class="s">&quot;%p&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">run_impl</span><span class="p">(</span><span class="n">OPS</span><span class="p">,</span><span class="w"> </span><span class="n">reset</span><span class="p">(</span><span class="n">zero_mem</span><span class="p">)));</span>
+
+<span class="c1">// &#39;{10, 20, 30}</span>
+<span class="k">initial</span><span class="w"> </span><span class="p">$</span><span class="n">display</span><span class="p">(</span><span class="s">&quot;%p&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">run_spec</span><span class="p">(</span><span class="n">OPS</span><span class="p">,</span><span class="w"> </span><span class="p">{}));</span>
+<span class="c1">// &#39;{10, 20, 30}</span>
+</code></pre></div></div></div>
+<p>数据一样，顺序也一样。</p>
+<p><strong>新的想法。</strong> 断言本身就是每个 DV 工程师都在检查的那件事：<em>设计和记分板输出同样的数据</em>。新的是我们确认它的方式。regression 只对它恰好生成的那些序列跑一遍；在 Lean 里，我们一次性对所有序列<strong>证明</strong>它。这就是本章最后的定理，也就是「这个 FIFO 是正确的」这句话：</p>
+<div class="pair"><div class="col"><div class="lang">Lean</div><div class="hl"><pre><span></span><code><span class="kn">theorem</span><span class="w"> </span><span class="n">fifo_correct_from_reset</span>
+<span class="w">    </span><span class="o">(</span><span class="n">ops</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">List</span><span class="w"> </span><span class="o">(</span><span class="n">Option</span><span class="w"> </span><span class="n">Nat</span><span class="o">))</span><span class="w"> </span><span class="o">(</span><span class="n">m</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Nat</span><span class="w"> </span><span class="bp">→</span><span class="w"> </span><span class="n">Nat</span><span class="o">)</span><span class="w"> </span><span class="o">:</span>
+<span class="w">    </span><span class="n">runImpl</span><span class="w"> </span><span class="n">ops</span><span class="w"> </span><span class="o">(</span><span class="n">reset</span><span class="w"> </span><span class="n">m</span><span class="o">)</span><span class="w"> </span><span class="bp">=</span><span class="w"> </span><span class="n">runSpec</span><span class="w"> </span><span class="n">ops</span><span class="w"> </span><span class="o">[]</span>
+</code></pre></div></div><div class="col"><div class="lang">SystemVerilog</div><div class="hl"><pre><span></span><code><span class="c1">// a regression: only the op lists you generate,</span>
+<span class="c1">// only the reset memory you pick</span>
+<span class="k">repeat</span><span class="w"> </span><span class="p">(</span><span class="n">N</span><span class="p">)</span><span class="w"> </span><span class="k">begin</span>
+<span class="w">  </span><span class="n">ops</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">random_ops</span><span class="p">();</span>
+<span class="w">  </span><span class="k">assert</span><span class="w"> </span><span class="p">(</span><span class="n">run_impl</span><span class="p">(</span><span class="n">ops</span><span class="p">,</span><span class="w"> </span><span class="n">reset</span><span class="p">(</span><span class="n">m</span><span class="p">))</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">run_spec</span><span class="p">(</span><span class="n">ops</span><span class="p">,</span><span class="w"> </span><span class="p">{}));</span>
+<span class="k">end</span>
+</code></pre></div></div></div>
+<p>慢慢读：<strong>对任意操作列表 <code>ops</code>，不管多长，也不管复位时 memory 里是什么垃圾值（<code>m</code>），FIFO 输出的数据和记分板输出的数据完全一样。</strong></p>
+<ul>
+<li><code>runImpl ops (reset m)</code>：从复位开始运行 RTL 模型，收集 <code>dout</code> 上的数据。</li>
+<li><code>runSpec ops []</code>：从空队列开始运行记分板，收集它输出的数据。</li>
+<li><code>=</code>：两个列表相同。</li>
+</ul>
+<p>右边的 regression 只检查它生成的 <code>N</code> 个列表。这个定理覆盖了所有可能的列表：你能写出的每一个测试，一次全部覆盖。</p>
+<p><strong>为什么成立：把单个时钟的结果串起来。</strong> 随便拿一个序列，一个时钟一个时钟地看：</p>
+<ul>
+<li>复位之后，不变式成立（第 5 节的 <code>inv_reset</code>），记分板为空，和复位后寄存器的 <code>contents</code> 一致。</li>
+<li>每个时钟，单时钟一致性（第 4 节提出，第 6 节证明）说明 RTL 和记分板做的是同一件事：同样的 push，或者同样的 pop、输出同一个数据。</li>
+<li>这个时钟之后，不变式仍然成立（第 5 节的 <code>inv_push</code>、<code>inv_pop</code>）。所以下一个时钟又可以用单时钟一致性。</li>
+</ul>
+<div class="hl"><pre><span></span><code> reset ──clock 1──▶ s1 ──clock 2──▶ s2 ──clock 3──▶ …
+   │ inv             │ inv            │ inv
+   ▼                 ▼                ▼
+  []   ──clock 1──▶ q1 ──clock 2──▶ q2 ──clock 3──▶ …
+</code></pre></div>
+
+<p>这就是第 5 节为什么需要不变式：正是它让一个时钟的结果能延续到下一个时钟。在 Lean 里，「任意长度，依此类推」就是一个<strong>归纳证明</strong>。你证明零个操作的情况，再证明如果断言对一个序列成立，那么在它前面多加一个操作也仍然成立。这样就覆盖了所有长度，就像你检查了第 1 个时钟、第 2 个时钟、第 3 个时钟……永不停止。证明就是文件里的定理 <code>fifo_correct</code>，大约二十行。</p>
+<h2>8. bug 长什么样</h2>
+<p>把 <code>pop</code> 里的一个字符改掉，让它读写指针而不是读指针：</p>
+<div class="pair"><div class="col"><div class="lang">Lean</div><div class="hl"><pre><span></span><code><span class="o">(</span><span class="n">s</span><span class="bp">.</span><span class="n">mem</span><span class="w"> </span><span class="n">s</span><span class="bp">.</span><span class="n">wr</span><span class="o">,</span><span class="w"> </span><span class="bp">...</span><span class="o">)</span><span class="w">    </span><span class="c1">-- bug: should be s.rd</span>
+</code></pre></div></div><div class="col"><div class="lang">SystemVerilog</div><div class="hl"><pre><span></span><code><span class="k">assign</span><span class="w"> </span><span class="n">dout</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mem</span><span class="p">[</span><span class="n">wr</span><span class="p">];</span><span class="w">    </span><span class="c1">// bug: should be mem[rd]</span>
+</code></pre></div></div></div>
+<p>再运行一次 <code>lean Fifo.lean</code>。这个 bug 会从两个地方被抓到：</p>
+<table>
+<thead>
+<tr>
+<th>检查</th>
+<th>你会看到什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>仿真：那几个 <code>#eval</code></td>
+<td>数据错了：<code>0</code> 而不是 <code>10</code>，<code>[0, 0, 0]</code> 而不是 <code>[10, 20, 30]</code></td>
+</tr>
+<tr>
+<td>证明：<code>pop_ok</code></td>
+<td>Lean 停下来，指出它再也证不出的那个断言：「<code>dout</code> 上的数据是记分板最前面的数据」</td>
+</tr>
+</tbody>
+</table>
+<p>这里仿真也能抓到，因为我们那个测试恰好 pop 了一个数据。</p>
+<p>需要罕见序列才能触发的 bug 也是一样。即使你写的测试从来没跑到那个序列，证明也过不去。这就是测试和证明的区别：测试可能漏掉 bug，但只要 bug 还在，证明就完成不了。</p>
+<h2>9. 我们证明了什么，没证明什么</h2>
+<p>已经证明的，对从复位开始的每一个输入序列：</p>
+<ul>
+<li>FIFO 绝不会输出记分板不会输出的数据，并且按顺序输出；</li>
+<li><code>full</code> 和 <code>empty</code> 的含义正好是「没有空位」和「没有数据可给」；</li>
+<li>不变式（计数、指针）在每个可达状态上都成立。</li>
+</ul>
+<p>本章没有证明的：</p>
+<ul>
+<li><strong>Lean 模型和 Verilog 一致。</strong> 模型是我们手写的；第 3 节列出了弥补这个缺口的两种办法，以后的文章会讲。</li>
+<li><strong>同一个时钟里既 push 又 pop。</strong> 模型里还没有这种时钟；后面的章节会加上。</li>
+<li><strong>FIFO 永远不会卡住。</strong> 我们证明的是「不会输出错误的东西」（安全性质，safety property），而不是「最终会输出东西」（进展性质，progress property）。进展需要一种稍微不同的表述，我们以后再回来讲。</li>
+</ul>
+<h2>下一章</h2>
+<p>第二章把两个这样的 FIFO 首尾相连，并且用<strong>组合式（compositionally）</strong>的方法证明这一对的行为就像一个深度为 8 的 FIFO：我们不再重新证明关于单个 FIFO 的任何东西。对每个 FIFO 直接复用本章的定理，只需要证明：它们的两个记分板，通过两者之间的传输连在一起，表现得就像一个更大的记分板。在这个过程中，我们会遇到两个模块边界上的约定（contract）、一种记分板看不到的步骤，即 stuttering 步（stuttering step），以及为什么这个断言只在一个方向上成立。</p>
+</div>
+
+<script>
+(function () {
+  var en = document.getElementById("lang-en"), zh = document.getElementById("lang-zh");
+  var h1 = document.querySelector(".article-header h1");
+  var titles = { en: h1 ? h1.textContent : "", zh: "用 Lean 证明硬件，第一章：一个 FIFO" };
+  function show(lang) {
+    if (lang !== "zh") lang = "en";
+    en.hidden = lang !== "en"; zh.hidden = lang !== "zh";
+    if (h1 && titles[lang]) h1.textContent = titles[lang];
+    document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+    document.querySelectorAll(".lang-switch button").forEach(function (b) {
+      b.setAttribute("aria-pressed", b.dataset.lang === lang ? "true" : "false");
+    });
+    try { localStorage.setItem("tutorial-lang", lang); } catch (e) {}
+  }
+  document.querySelectorAll(".lang-switch button").forEach(function (b) {
+    b.addEventListener("click", function () { show(b.dataset.lang); });
+  });
+  var q = new URLSearchParams(location.search).get("lang"), saved = null;
+  try { saved = localStorage.getItem("tutorial-lang"); } catch (e) {}
+  show(q || saved || "en");
+})();
+</script>
 {% endraw %}

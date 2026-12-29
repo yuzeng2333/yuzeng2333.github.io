@@ -37,6 +37,13 @@ excerpt: "A first proof for hardware engineers: a 4-entry FIFO, its scoreboard, 
 .tutorial details.fold > summary { cursor: pointer; padding: .55rem .9rem; color: var(--link); font-weight: 600; }
 .tutorial details.fold[open] > summary { border-bottom: 1px solid var(--line); }
 .tutorial details.fold .foldbody { padding: .8rem 1rem .2rem; }
+.tutorial .pf { margin: 0 0 1.1rem; }
+.tutorial .pf .tutorial .pf-label { font-size: .74rem; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; margin: 0 0 .25rem .2rem; }
+.tutorial .pf-cmd .tutorial .pf-label { color: #0b5cad; }
+.tutorial .pf-cmd .hl { margin: 0; border-left: 4px solid #0b5cad; }
+.tutorial .pf-state .tutorial .pf-label { color: var(--muted); }
+.tutorial .pf-state .hl { margin: 0; background: #1e2329; border-color: #1e2329; }
+.tutorial .pf-state .hl pre, .tutorial .pf-state .hl pre span { color: #e6edf3 !important; }
 .tutorial table { border-collapse: collapse; margin: 0 0 1.1rem; font-size: .95rem; width: 100%; }
 .tutorial th, .tutorial td { border: 1px solid var(--line); padding: .4rem .6rem; text-align: left; vertical-align: top; }
 .tutorial th { font-weight: 650; }
@@ -463,18 +470,16 @@ span.linenos.special { color: #000000; background-color: #ffffc0; padding-left: 
 </table>
 <p>The proof has two steps, and they solve exactly this table.</p>
 <p><strong>At the start.</strong> Lean shows the theorem's assumptions as the facts we know (above the line <code>⊢</code>), and the theorem's claim as what we must show (below it):</p>
-<div class="hl"><pre><span></span><code>s  : Fifo
+<div class="pf pf-state"><div class="pf-label">Lean shows</div><div class="hl"><pre><span></span><code>s  : Fifo
 x  : Nat
 h  : FifoInv s
 hf : full s = false
 ⊢ FifoInv (push s x)
-</code></pre></div>
-
+</code></pre></div></div>
 <p>This is the table, but written with names: <code>FifoInv</code>, <code>push</code> and <code>full</code> stand for their definitions.</p>
 <p><strong>Step 1: replace names by what they mean.</strong> Lean cannot do arithmetic on a name like <code>FifoInv</code>. The command <code>simp</code> ("simplify") replaces each name we list by its definition, like expanding a macro or inlining a function, and tidies up the result. We write:</p>
-<div class="hl"><pre><span></span><code><span class="n">simp</span><span class="w"> </span><span class="o">[</span><span class="n">FifoInv</span><span class="o">,</span><span class="w"> </span><span class="n">push</span><span class="o">,</span><span class="w"> </span><span class="n">full</span><span class="o">,</span><span class="w"> </span><span class="n">DEPTH</span><span class="o">]</span><span class="w"> </span><span class="k">at</span><span class="w"> </span><span class="bp">*</span>
-</code></pre></div>
-
+<div class="pf pf-cmd"><div class="pf-label">You type</div><div class="hl"><pre><span></span><code><span class="n">simp</span><span class="w"> </span><span class="o">[</span><span class="n">FifoInv</span><span class="o">,</span><span class="w"> </span><span class="n">push</span><span class="o">,</span><span class="w"> </span><span class="n">full</span><span class="o">,</span><span class="w"> </span><span class="n">DEPTH</span><span class="o">]</span><span class="w"> </span><span class="k">at</span><span class="w"> </span><span class="bp">*</span>
+</code></pre></div></div>
 <p>The list in <code>[...]</code> names the definitions to expand, and <code>at *</code> says where: in every fact (<code>h</code>, <code>hf</code>) and in the claim. Each name in the list appears somewhere in the state:</p>
 <table>
 <thead>
@@ -508,20 +513,18 @@ hf : full s = false
 </tbody>
 </table>
 <p>Lean now shows:</p>
-<div class="hl"><pre><span></span><code>h  : s.count ≤ 4 ∧ s.rd &lt; 4 ∧ s.wr = (s.rd + s.count) % 4
+<div class="pf pf-state"><div class="pf-label">Lean shows</div><div class="hl"><pre><span></span><code>h  : s.count ≤ 4 ∧ s.rd &lt; 4 ∧ s.wr = (s.rd + s.count) % 4
 hf : ¬s.count = 4
 ⊢ s.count ≤ 3 ∧ s.rd &lt; 4 ∧ (s.wr + 1) % 4 = (s.rd + (s.count + 1)) % 4
-</code></pre></div>
-
+</code></pre></div></div>
 <p>This is the whiteboard table, exactly: <code>h</code> and <code>hf</code> are the left column, the line after <code>⊢</code> is the right column. (<code>∧</code> is "and", <code>¬</code> is "not". The tidying turned <code>count + 1 ≤ 4</code> into <code>count ≤ 3</code>.)</p>
 <p><strong>Step 2: hand the arithmetic to a solver.</strong> What is left is pure whole-number arithmetic. The command <code>omega</code> is a solver for exactly this kind of arithmetic: <code>+</code>, <code>≤</code>, and <code>%</code> by a constant. Think of the SystemVerilog constraint solver behind <code>randomize()</code>. The second and last line of the proof is just the command:</p>
-<div class="hl"><pre><span></span><code><span class="n">omega</span>
-</code></pre></div>
-
+<div class="pf pf-cmd"><div class="pf-label">You type</div><div class="hl"><pre><span></span><code><span class="n">omega</span>
+</code></pre></div></div>
 <p>It asks the solver: <em>find values of <code>count</code>, <code>rd</code> and <code>wr</code> where everything we know holds, but what we must show fails.</em> <code>omega</code> proves that no such values exist. It does not try values one by one; it reasons about all of them at once. No such values means the claim holds for every possible state, and the proof is finished.</p>
 <p><strong>When the claim is wrong.</strong> Delete the assumption <code>hf</code> ("not full") and ask the same question. Now the solver does find values: a full FIFO, for example <code>count = 4</code>, <code>rd = 0</code>, <code>wr = 0</code>. Everything we know holds, but after the push <code>count</code> is 5, which breaks <code>count ≤ 4</code>. Lean refuses the theorem and reports these values. That is a <strong>counterexample</strong>, the same thing a model checker gives you, and it points straight at the missing condition: you may only push when the FIFO is not full.</p>
 <p>The full message Lean prints:</p>
-<div class="hl"><pre><span></span><code>error: omega could not prove the goal:
+<div class="pf pf-state"><div class="pf-label">Lean shows</div><div class="hl"><pre><span></span><code>error: omega could not prove the goal:
 a possible counterexample may satisfy the constraints
   a ≥ 0
   0 ≤ a ≤ 3
@@ -529,8 +532,7 @@ a possible counterexample may satisfy the constraints
 where
  a := ↑s.wr
  b := ↑(s.rd + s.count) / 4
-</code></pre></div>
-
+</code></pre></div></div>
 <p><code>omega</code> writes the counterexample in its own variables: <code>a</code> is <code>wr</code>, and <code>b</code> says <code>rd + count</code> has reached 4 or more, i.e. the buffer is full and the pointers have wrapped around. The values <code>count = 4</code>, <code>rd = 0</code>, <code>wr = 0</code> fit these constraints.</p></div></details>
 <h2>6. Proving that every clock of the RTL matches the scoreboard</h2>
 <p><strong>Why we need this.</strong> Section 4 said what we want: on each clock, the RTL model and the scoreboard do the same thing. Section 5 ruled out the flop values where that fails. Now we prove it holds for every other value, in three theorems, each assuming the invariant:</p>
@@ -1061,18 +1063,16 @@ where
 </table>
 <p>证明只有两步，解的正是这张表。</p>
 <p><strong>开始时。</strong> Lean 把定理的假设当作已知的事实（写在 <code>⊢</code> 这条线的上面），把定理的结论当作要证的东西（写在下面）：</p>
-<div class="hl"><pre><span></span><code>s  : Fifo
+<div class="pf pf-state"><div class="pf-label">Lean 显示</div><div class="hl"><pre><span></span><code>s  : Fifo
 x  : Nat
 h  : FifoInv s
 hf : full s = false
 ⊢ FifoInv (push s x)
-</code></pre></div>
-
+</code></pre></div></div>
 <p>这就是上面那张表，只不过是用名字写的：<code>FifoInv</code>、<code>push</code>、<code>full</code> 代表它们各自的定义。</p>
 <p><strong>第 1 步：把名字换成它的含义。</strong> Lean 没法对 <code>FifoInv</code> 这样的名字做算术。命令 <code>simp</code>（simplify，化简）把我们列出的每个名字换成它的定义，就像展开一个宏、或者把函数内联进来，然后把结果整理一下。我们写：</p>
-<div class="hl"><pre><span></span><code><span class="n">simp</span><span class="w"> </span><span class="o">[</span><span class="n">FifoInv</span><span class="o">,</span><span class="w"> </span><span class="n">push</span><span class="o">,</span><span class="w"> </span><span class="n">full</span><span class="o">,</span><span class="w"> </span><span class="n">DEPTH</span><span class="o">]</span><span class="w"> </span><span class="k">at</span><span class="w"> </span><span class="bp">*</span>
-</code></pre></div>
-
+<div class="pf pf-cmd"><div class="pf-label">你输入</div><div class="hl"><pre><span></span><code><span class="n">simp</span><span class="w"> </span><span class="o">[</span><span class="n">FifoInv</span><span class="o">,</span><span class="w"> </span><span class="n">push</span><span class="o">,</span><span class="w"> </span><span class="n">full</span><span class="o">,</span><span class="w"> </span><span class="n">DEPTH</span><span class="o">]</span><span class="w"> </span><span class="k">at</span><span class="w"> </span><span class="bp">*</span>
+</code></pre></div></div>
 <p><code>[...]</code> 里列的是要展开的定义，<code>at *</code> 说明在哪里展开：每一条事实（<code>h</code>、<code>hf</code>）和结论里都展开。列表里的每个名字都出现在证明状态的某个地方：</p>
 <table>
 <thead>
@@ -1106,20 +1106,18 @@ hf : full s = false
 </tbody>
 </table>
 <p>现在 Lean 显示：</p>
-<div class="hl"><pre><span></span><code>h  : s.count ≤ 4 ∧ s.rd &lt; 4 ∧ s.wr = (s.rd + s.count) % 4
+<div class="pf pf-state"><div class="pf-label">Lean 显示</div><div class="hl"><pre><span></span><code>h  : s.count ≤ 4 ∧ s.rd &lt; 4 ∧ s.wr = (s.rd + s.count) % 4
 hf : ¬s.count = 4
 ⊢ s.count ≤ 3 ∧ s.rd &lt; 4 ∧ (s.wr + 1) % 4 = (s.rd + (s.count + 1)) % 4
-</code></pre></div>
-
+</code></pre></div></div>
 <p>这正是白板上那张表：<code>h</code> 和 <code>hf</code> 是左边一栏，<code>⊢</code> 后面那一行是右边一栏。（<code>∧</code> 是“并且”，<code>¬</code> 是“非”。整理时把 <code>count + 1 ≤ 4</code> 改写成了 <code>count ≤ 3</code>。）</p>
 <p><strong>第 2 步：把算术交给求解器。</strong> 剩下的全是整数算术。命令 <code>omega</code> 正是解这类算术的求解器：<code>+</code>、<code>≤</code>，以及对常数取 <code>%</code>。可以把它想成 SystemVerilog 里 <code>randomize()</code> 背后的约束求解器。证明的第二行，也是最后一行，就是这条命令：</p>
-<div class="hl"><pre><span></span><code><span class="n">omega</span>
-</code></pre></div>
-
+<div class="pf pf-cmd"><div class="pf-label">你输入</div><div class="hl"><pre><span></span><code><span class="n">omega</span>
+</code></pre></div></div>
 <p>它问求解器：<em>找一组 <code>count</code>、<code>rd</code>、<code>wr</code> 的取值，让已知的全都成立，但要证的不成立。</em> <code>omega</code> 证明这样的取值不存在。它不是一个个去试，而是一次性对所有取值做推理。不存在这样的取值，就说明结论对每一个可能的状态都成立，证明就结束了。</p>
 <p><strong>当结论是错的时候。</strong> 把假设 <code>hf</code>（“没满”）删掉，再问同一个问题。这次求解器真的找到了取值：一个满的 FIFO，比如 <code>count = 4</code>、<code>rd = 0</code>、<code>wr = 0</code>。已知的全都成立，但 push 之后 <code>count</code> 是 5，违反了 <code>count ≤ 4</code>。Lean 拒绝这个定理，并报告这些取值。这就是一个<strong>反例</strong>（counterexample），和 model checker 给你的东西一样，而且直接指向缺的那个条件：只能在 FIFO 没满时 push。</p>
 <p>Lean 打印的完整信息：</p>
-<div class="hl"><pre><span></span><code>error: omega could not prove the goal:
+<div class="pf pf-state"><div class="pf-label">Lean 显示</div><div class="hl"><pre><span></span><code>error: omega could not prove the goal:
 a possible counterexample may satisfy the constraints
   a ≥ 0
   0 ≤ a ≤ 3
@@ -1127,8 +1125,7 @@ a possible counterexample may satisfy the constraints
 where
  a := ↑s.wr
  b := ↑(s.rd + s.count) / 4
-</code></pre></div>
-
+</code></pre></div></div>
 <p><code>omega</code> 用它自己的变量写反例：<code>a</code> 就是 <code>wr</code>，<code>b</code> 表示 <code>rd + count</code> 已经达到 4 或更多，也就是缓冲区满了、指针绕了一圈。<code>count = 4</code>、<code>rd = 0</code>、<code>wr = 0</code> 满足这些约束。</p></div></details>
 <h2>6. 证明 RTL 的每个时钟都和记分板一致</h2>
 <p><strong>为什么需要这一步。</strong> 第 4 节说了我们想要什么：每个时钟，RTL 模型和记分板做同一件事。第 5 节排除了不成立的那些寄存器值。现在我们证明，对其他所有值它都成立。一共三个定理，每个都假设不变式成立：</p>

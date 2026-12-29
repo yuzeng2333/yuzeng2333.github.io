@@ -429,9 +429,10 @@ span.linenos.special { color: #000000; background-color: #ffffc0; padding-left: 
 <details class="fold"><summary>How to read a theorem, and the proof steps</summary><div class="foldbody"><ul>
 <li><code>theorem inv_push (…) : … := by …</code> has three parts. Everything in brackets before the last <code>:</code> are the things we may assume, each with a name: <code>h</code> says the invariant holds now, <code>hf</code> says the FIFO is not full. After the <code>:</code> is the claim: <code>FifoInv (push s x)</code>, the invariant holds after the push. After <code>:= by</code> come the proof steps.</li>
 <li>This is the same shape as the SVA <code>antecedent |=&gt; consequent</code>: the assumptions play the part of the left side, the claim the right side.</li>
-<li>The proof steps: <code>simp</code> unfolds the definitions and tidies up; <code>omega</code> is an automatic solver for whole-number arithmetic, including <code>%</code> by a constant. Together they work out the pointer arithmetic for you. If the claim were false, Lean would refuse it. "A look inside one proof" below walks through <code>inv_push</code> step by step.</li>
+<li>The proof steps: <code>simp</code> unfolds the definitions and tidies up; <code>omega</code> is an automatic solver for whole-number arithmetic, including <code>%</code> by a constant. Together they work out the pointer arithmetic for you. If the claim were false, Lean would refuse it. "A look inside one proof (optional)" below walks through <code>inv_push</code> step by step.</li>
 </ul></div></details>
-<p><strong>A look inside one proof.</strong> Here is how Lean proves <code>inv_push</code>: "if the invariant holds before a push, it still holds after".</p>
+<details class="fold"><summary>A look inside one proof (optional)</summary><div class="foldbody"><p><em>This part is optional. You do not need to know how the proofs are done to follow the rest of the chapter; it is here for readers who want a taste.</em></p>
+<p>Here is how Lean proves <code>inv_push</code>: "if the invariant holds before a push, it still holds after".</p>
 <p><strong>The idea.</strong> A Lean proof is a short series of steps. At every point Lean shows the current <strong>proof state</strong>: what we know, and what we still have to show. Each step is a command that changes that state, much like typing commands into a simulator's debugger and watching the state change. The proof is finished when nothing is left to show.</p>
 <p><strong>What we must show, in hardware terms.</strong> Before writing any Lean, here is the puzzle on a whiteboard. On the left, what we may assume about the flops before the push; on the right, what must hold after it (<code>push</code> adds 1 to <code>count</code>, moves <code>wr</code> on by one and leaves <code>rd</code> alone):</p>
 <table>
@@ -474,7 +475,39 @@ hf : full s = false
 <div class="hl"><pre><span></span><code><span class="n">simp</span><span class="w"> </span><span class="o">[</span><span class="n">FifoInv</span><span class="o">,</span><span class="w"> </span><span class="n">push</span><span class="o">,</span><span class="w"> </span><span class="n">full</span><span class="o">,</span><span class="w"> </span><span class="n">DEPTH</span><span class="o">]</span><span class="w"> </span><span class="k">at</span><span class="w"> </span><span class="bp">*</span>
 </code></pre></div>
 
-<p>The list says which names to expand; <code>at *</code> means "in the facts and in the claim". Lean now shows:</p>
+<p>The list in <code>[...]</code> names the definitions to expand, and <code>at *</code> says where: in every fact (<code>h</code>, <code>hf</code>) and in the claim. Each name in the list appears somewhere in the state:</p>
+<table>
+<thead>
+<tr>
+<th>name</th>
+<th>appears in</th>
+<th>expands to</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FifoInv</code></td>
+<td><code>h</code>, and the claim</td>
+<td>the three conditions on <code>count</code>, <code>rd</code> and <code>wr</code></td>
+</tr>
+<tr>
+<td><code>full</code></td>
+<td><code>hf</code></td>
+<td><code>count == 4</code>, so <code>hf</code> becomes "<code>count</code> is not 4"</td>
+</tr>
+<tr>
+<td><code>push</code></td>
+<td>the claim</td>
+<td>the flops after the push: <code>count + 1</code>, <code>(wr + 1) % 4</code>, <code>rd</code></td>
+</tr>
+<tr>
+<td><code>DEPTH</code></td>
+<td>inside the others</td>
+<td><code>4</code></td>
+</tr>
+</tbody>
+</table>
+<p>Lean now shows:</p>
 <div class="hl"><pre><span></span><code>h  : s.count ≤ 4 ∧ s.rd &lt; 4 ∧ s.wr = (s.rd + s.count) % 4
 hf : ¬s.count = 4
 ⊢ s.count ≤ 3 ∧ s.rd &lt; 4 ∧ (s.wr + 1) % 4 = (s.rd + (s.count + 1)) % 4
@@ -486,7 +519,8 @@ hf : ¬s.count = 4
 </code></pre></div>
 
 <p><strong>When the claim is wrong.</strong> Delete the assumption <code>hf</code> ("not full") and ask the same question. Now the solver does find values: a full FIFO, for example <code>count = 4</code>, <code>rd = 0</code>, <code>wr = 0</code>. Everything we know holds, but after the push <code>count</code> is 5, which breaks <code>count ≤ 4</code>. Lean refuses the theorem and reports these values. That is a <strong>counterexample</strong>, the same thing a model checker gives you, and it points straight at the missing condition: you may only push when the FIFO is not full.</p>
-<details class="fold"><summary>The error message Lean prints</summary><div class="foldbody"><div class="hl"><pre><span></span><code>error: omega could not prove the goal:
+<p>The full message Lean prints:</p>
+<div class="hl"><pre><span></span><code>error: omega could not prove the goal:
 a possible counterexample may satisfy the constraints
   a ≥ 0
   0 ≤ a ≤ 3
@@ -992,9 +1026,10 @@ where
 <details class="fold"><summary>定理怎么读，以及证明步骤</summary><div class="foldbody"><ul>
 <li><code>theorem inv_push (…) : … := by …</code> 有三个部分。最后一个 <code>:</code> 之前括号里的东西，都是我们可以假设的条件，每个都有名字：<code>h</code> 表示不变式现在成立，<code>hf</code> 表示 FIFO 不满。<code>:</code> 后面是要证明的断言：<code>FifoInv (push s x)</code>，即 push 之后不变式成立。<code>:= by</code> 后面是证明步骤。</li>
 <li>这和 SVA 的 <code>antecedent |=&gt; consequent</code> 是同一个结构：假设条件相当于左边，断言相当于右边。</li>
-<li>证明步骤：<code>simp</code> 展开定义并做化简；<code>omega</code> 是一个自动求解整数算术的工具，包括对常数取 <code>%</code>。两者合起来帮你搞定指针运算。如果断言是错的，Lean 会拒绝它。下面的「看一个证明的内部」会一步一步走一遍 <code>inv_push</code>。</li>
+<li>证明步骤：<code>simp</code> 展开定义并做化简；<code>omega</code> 是一个自动求解整数算术的工具，包括对常数取 <code>%</code>。两者合起来帮你搞定指针运算。如果断言是错的，Lean 会拒绝它。下面的「看一个证明的内部（选读）」会一步一步走一遍 <code>inv_push</code>。</li>
 </ul></div></details>
-<p><strong>看一个证明的内部。</strong> 下面看看 Lean 是怎么证明 <code>inv_push</code> 的：“push 之前不变式成立，push 之后仍然成立”。</p>
+<details class="fold"><summary>看一个证明的内部（选读）</summary><div class="foldbody"><p><em>这一部分是选读。不需要知道证明是怎么做的，也能看懂本章其余部分；放在这里是给想尝尝味道的读者。</em></p>
+<p>下面看看 Lean 是怎么证明 <code>inv_push</code> 的：“push 之前不变式成立，push 之后仍然成立”。</p>
 <p><strong>基本思路。</strong> 一个 Lean 证明就是很短的几步。每时每刻，Lean 都会显示当前的<strong>证明状态</strong>：我们已经知道什么，还剩什么要证。每一步是一条命令，它改变这个状态，很像在仿真器的调试器里敲命令、看状态怎么变。当没有东西要证了，证明就结束了。</p>
 <p><strong>用硬件的话说，我们要证什么。</strong> 先不写 Lean，把这个问题写在白板上。左边是 push 之前关于寄存器可以假设的东西，右边是 push 之后必须成立的东西（<code>push</code> 让 <code>count</code> 加 1，让 <code>wr</code> 往前走一格，<code>rd</code> 不动）：</p>
 <table>
@@ -1037,7 +1072,39 @@ hf : full s = false
 <div class="hl"><pre><span></span><code><span class="n">simp</span><span class="w"> </span><span class="o">[</span><span class="n">FifoInv</span><span class="o">,</span><span class="w"> </span><span class="n">push</span><span class="o">,</span><span class="w"> </span><span class="n">full</span><span class="o">,</span><span class="w"> </span><span class="n">DEPTH</span><span class="o">]</span><span class="w"> </span><span class="k">at</span><span class="w"> </span><span class="bp">*</span>
 </code></pre></div>
 
-<p>方括号里列的是要展开的名字；<code>at *</code> 表示“事实和结论里都展开”。现在 Lean 显示：</p>
+<p><code>[...]</code> 里列的是要展开的定义，<code>at *</code> 说明在哪里展开：每一条事实（<code>h</code>、<code>hf</code>）和结论里都展开。列表里的每个名字都出现在证明状态的某个地方：</p>
+<table>
+<thead>
+<tr>
+<th>名字</th>
+<th>出现在</th>
+<th>展开成</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FifoInv</code></td>
+<td><code>h</code> 和结论</td>
+<td>关于 <code>count</code>、<code>rd</code>、<code>wr</code> 的三个条件</td>
+</tr>
+<tr>
+<td><code>full</code></td>
+<td><code>hf</code></td>
+<td><code>count == 4</code>，所以 <code>hf</code> 变成“<code>count</code> 不等于 4”</td>
+</tr>
+<tr>
+<td><code>push</code></td>
+<td>结论</td>
+<td>push 之后的寄存器：<code>count + 1</code>、<code>(wr + 1) % 4</code>、<code>rd</code></td>
+</tr>
+<tr>
+<td><code>DEPTH</code></td>
+<td>藏在上面这些定义里</td>
+<td><code>4</code></td>
+</tr>
+</tbody>
+</table>
+<p>现在 Lean 显示：</p>
 <div class="hl"><pre><span></span><code>h  : s.count ≤ 4 ∧ s.rd &lt; 4 ∧ s.wr = (s.rd + s.count) % 4
 hf : ¬s.count = 4
 ⊢ s.count ≤ 3 ∧ s.rd &lt; 4 ∧ (s.wr + 1) % 4 = (s.rd + (s.count + 1)) % 4
@@ -1049,7 +1116,8 @@ hf : ¬s.count = 4
 </code></pre></div>
 
 <p><strong>当结论是错的时候。</strong> 把假设 <code>hf</code>（“没满”）删掉，再问同一个问题。这次求解器真的找到了取值：一个满的 FIFO，比如 <code>count = 4</code>、<code>rd = 0</code>、<code>wr = 0</code>。已知的全都成立，但 push 之后 <code>count</code> 是 5，违反了 <code>count ≤ 4</code>。Lean 拒绝这个定理，并报告这些取值。这就是一个<strong>反例</strong>（counterexample），和 model checker 给你的东西一样，而且直接指向缺的那个条件：只能在 FIFO 没满时 push。</p>
-<details class="fold"><summary>Lean 打印的错误信息</summary><div class="foldbody"><div class="hl"><pre><span></span><code>error: omega could not prove the goal:
+<p>Lean 打印的完整信息：</p>
+<div class="hl"><pre><span></span><code>error: omega could not prove the goal:
 a possible counterexample may satisfy the constraints
   a ≥ 0
   0 ≤ a ≤ 3
